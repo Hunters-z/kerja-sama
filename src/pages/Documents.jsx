@@ -19,6 +19,9 @@ export default function Documents() {
   const [tplOpen, setTplOpen] = useState(!!sp.get('new'))
   const [iconOpen, setIconOpen] = useState(false)
   const active = docs.find(d=>d.id===activeId) || null
+  // Dokumen lama tanpa blocks (mis. Quick Note versi lama) dinormalisasi di loadDB,
+  // tapi tetap dijaga di sini: editor tidak pernah membaca .blocks/.title dari null.
+  const blocks = active?.blocks ?? []
 
   const persist = next => { saveDB(next); setDb(next) }
   const log = (next, action) => logAct(next, {name:user.name, teamId:user.teamId}, action, 'file-text')
@@ -31,21 +34,24 @@ export default function Documents() {
     persist(next); setTplOpen(false); setActiveId(d.id); setSp({})
   }
   const updateDoc = patch => {
+    if (!active) return
     const next = { ...db, docs:(db.docs||[]).map(d=>d.id===active.id?{...d,...patch, updatedAt:'Baru saja'}:d) }
     persist(next)
   }
-  const delDoc = () => { if (!confirm('Hapus dokumen ini?')) return
+  const delDoc = () => { if (!active) return; if (!confirm('Hapus dokumen ini?')) return
     const next = {...db, docs:(db.docs||[]).filter(d=>d.id!==active.id)}
     log(next, 'menghapus dokumen "'+active.title+'"')
     persist(next); setActiveId(docs.find(d=>d.id!==active.id)?.id || ''); }
 
-  const addBlock = type => updateDoc({ blocks:[...active.blocks, { id:'b'+Date.now()+Math.random(), type, content:'', checked:false }] })
-  const setBlock = (idx, patch) => updateDoc({ blocks:active.blocks.map((b,i)=>i===idx?{...b,...patch}:b) })
-  const removeBlock = idx => updateDoc({ blocks:active.blocks.filter((_,i)=>i!==idx) })
-  const moveBlock = (idx, dir) => { const t = idx+dir; if (t<0 || t>=active.blocks.length) return
-    const blocks=[...active.blocks]; [blocks[idx],blocks[t]]=[blocks[t],blocks[idx]]; updateDoc({blocks}) }
+  const addBlock = type => updateDoc({ blocks:[...blocks, { id:'b'+Date.now()+Math.random(), type, content:'', checked:false }] })
+  const setBlock = (idx, patch) => updateDoc({ blocks:blocks.map((b,i)=>i===idx?{...b,...patch}:b) })
+  const removeBlock = idx => updateDoc({ blocks:blocks.filter((_,i)=>i!==idx) })
+  const moveBlock = (idx, dir) => { const t = idx+dir; if (t<0 || t>=blocks.length) return
+    const nb=[...blocks]; [nb[idx],nb[t]]=[nb[t],nb[idx]]; updateDoc({blocks:nb}) }
 
-  if (!active && !tplOpen) return (
+  // Tanpa dokumen aktif (termasuk ?new=1 dan dokumen rusak): tampilkan daftar +
+  // modal template, JANGAN render editor — editor membaca active.title/blocks.
+  if (!active) return (
     <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-base sm:text-lg font-semibold text-ink dark:text-white">Dokumen & Catatan</h1>
@@ -101,11 +107,12 @@ export default function Documents() {
             </div>
 
             <div className="space-y-2">
-              {active.blocks.map((b,idx)=>(
+              {blocks.length === 0 && <p className="py-4 text-center text-xs text-dim">Dokumen ini masih kosong. Tambahkan blok di bawah.</p>}
+              {blocks.map((b,idx)=>(
                 <div key={b.id} className="group relative flex items-start gap-2 rounded-lg p-1 hover:bg-canvas dark:hover:bg-zinc-800/40">
                   <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 group-hover:opacity-100 pt-1 shrink-0">
                     <button onClick={()=>moveBlock(idx,-1)} disabled={idx===0} className="p-0.5 text-dim hover:text-ink disabled:opacity-25"><ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
-                    <button onClick={()=>moveBlock(idx,1)} disabled={idx===active.blocks.length-1} className="p-0.5 text-dim hover:text-ink disabled:opacity-25"><ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
+                    <button onClick={()=>moveBlock(idx,1)} disabled={idx===blocks.length-1} className="p-0.5 text-dim hover:text-ink disabled:opacity-25"><ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
                   </div>
                   <div className="flex-1 min-w-0">
                     {b.type==='h1' && <input value={b.content} onChange={e=>setBlock(idx,{content:e.target.value})} placeholder="Judul Bagian..." className="w-full bg-transparent text-lg font-semibold text-ink focus:outline-none dark:text-white"/>}

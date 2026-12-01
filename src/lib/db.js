@@ -1,10 +1,13 @@
 // Data layer Kerja Sama: localStorage multi-user (demo) — adapter Supabase menyusul.
+import { hashPassword, checkPassword, isHashedPassword } from './crypto.js'
 const KEY = 'zona_kerja_db_v1'
+// Password seed sudah berupa hash SHA-256 (salt tetap, kredensial demo publik).
+// Hash = SHA-256(saltHex + ':' + password), format "sha256:<saltHex>:<hashHex>".
 const seed = () => ({
   users: [
     // role: admin | member; status: active | pending
-    { id:'u1', name:'Admin Lapangan', username:'admin', password:'admin123', role:'admin', teamId:'T-DEMO', status:'active', credId:null },
-    { id:'u2', name:'Budi Lapangan', username:'budi', password:'budi123', role:'member', teamId:'T-DEMO', status:'active', credId:null },
+    { id:'u1', name:'Admin Lapangan', username:'admin', password:'sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90:281e66a51f43debfd0ee80c0ebb6491a60a8fd701130f5ff0aad726ba2219964', role:'admin', teamId:'T-DEMO', status:'active', credId:null },
+    { id:'u2', name:'Budi Lapangan', username:'budi', password:'sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0:58dd275c1dc25301f2537f0c04a939baeab27db975ab57b08f7baf07c12949e4', role:'member', teamId:'T-DEMO', status:'active', credId:null },
   ],
   teams: [{ id:'T-DEMO', name:'Tim Demo', adminId:'u1' }],
   tasks: [
@@ -57,6 +60,16 @@ export function loadDB() {
       if (!t.project) t.project = 'Operasional'
       if (t.pinned === undefined) t.pinned = false
     }
+    // migrasi: dokumen lama tanpa blocks (mis. dari Quick Note) — ubah `content`
+    // menjadi satu blok paragraf agar halaman Dokumen tidak crash
+    for (const d of db.docs || []) {
+      if (!Array.isArray(d.blocks)) {
+        d.blocks = d.content ? [{ id:'b'+d.id+'-legacy', type:'paragraph', content:d.content }] : []
+      }
+      if (!d.pic) d.pic = ''
+      if (!d.category) d.category = 'Umum'
+      if (!d.updatedAt) d.updatedAt = 'Baru saja'
+    }
     return db
   } catch { return seed() }
 }
@@ -64,25 +77,40 @@ export function saveDB(db) { localStorage.setItem(KEY, JSON.stringify(db)) }
 export function logAct(db, actor, action, icon='activity') {
   db.activity = [{ id:'a'+Date.now(), teamId:actor.teamId, actor:actor.name, action, icon, at:new Date().toISOString() }, ...(db.activity||[])].slice(0,80)
 }
-export function login(username, password) {
+export async function login(username, password) {
   const db = loadDB()
-  const u = db.users.find(x=>x.username.toLowerCase()===username.toLowerCase() && x.password===password)
+  const u = db.users.find(x=>x.username.toLowerCase()===username.toLowerCase())
   if (!u) return { error:'Username atau password salah' }
+  const legacy = !isHashedPassword(u.password)
+  if (!(await checkPassword(password, u.password))) return { error:'Username atau password salah' }
+  if (legacy) { // upgrade sekali jalan: password plaintext lama ditulis ulang sebagai hash
+    u.password = await hashPassword(password); saveDB(db)
+  }
   if (u.status!=='active') return { error:'Akun masih menunggu persetujuan admin' }
   db.session = u.id; saveDB(db); return { user:u }
 }
-export function register({name, username, password, teamId}) {
+export async function register({name, username, password, teamId}) {
   const db = loadDB()
   if (db.users.some(x=>x.username.toLowerCase()===username.toLowerCase())) return { error:'Username sudah dipakai' }
-  const role = teamId && db.teams.some(t=>t.id===teamId) ? 'admin' : 'admin'
-  const tid = teamId || ('T-'+Math.random().toString(36).slice(2,7).toUpperCase())
-  if (!db.teams.some(t=>t.id===tid)) db.teams.push({ id:tid, name:'Tim '+username, adminId:'u'+Date.now() })
-  const u = { id:'u'+Date.now(), name, username, password, role, teamId:tid, status:'active', credId:null }
-  db.users.push(u); db.session = u.id; saveDB(db)
-  return { user:u }
+  const teamExists = teamId && db.teams.some(t=>t.id===teamId)
+  const tid = teamExists ? teamId : ('T-'+Math.random().toString(36).slice(2,7).toUpperCase())
+  const uid = 'u'+Date.now()
+  // Gabung tim yang sudah ada -> member + pending (menunggu persetujuan admin tim).
+  // Tanpa ID Tim -> buat tim baru, pendaftar adalah pendiri tim: admin + active.
+  const role = teamExists ? 'member' : 'admin'
+  const status = teamExists ? 'pending' : 'active'
+  if (!teamExists) db.teams.push({ id:tid, name:'Tim '+username, adminId:uid })
+  const u = { id:uid, name, username, password: await hashPassword(password), role, teamId:tid, status, credId:null }
+  db.users.push(u)
+  if (status === 'active') db.session = u.id
+  saveDB(db)
+  return { user:u, pending: status === 'pending' }
 }
 export function currentUser() {
   const db = loadDB()
   return db.users.find(u=>u.id===db.session) || null
 }
-export function logout() { const db=loadDB(); db.session=null; saveDB(db) }
+export function logout() { const db=loadDB(); db.session=null; saveDB(db)
+  // Hapus juga SESSION_KEY (ditulis setCurrentUser di supabase.js) agar tidak
+  // ada kunci sesi usang yang tersisa setelah logout.
+  try { localStorage.removeItem('zona_kerja_session_v1') } catch {} }

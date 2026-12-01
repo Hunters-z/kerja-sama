@@ -16,10 +16,15 @@ import ExpensesMod from './pages/ExpensesMod.jsx'
 import Chat from './pages/Chat.jsx'
 import Shell from './components/Shell.jsx'
 
+import { currentUser } from './lib/db.js'
+
 function Guard({children}) {
-  const id = localStorage.getItem('zona_kerja_db_v1') || localStorage.getItem('zona_kerja_session_v1')
-  const ok = id ? (id.startsWith('{') ? JSON.parse(id).session : !!localStorage.getItem('zona_kerja_session_v1')) : false
-  return ok ? children : <Navigate to="/login" replace/>
+  // Satu sumber kebenaran: sesi di db (mode lokal) / cermin sesi Supabase.
+  // Guard lama membaca mentah dua key localStorage yang bisa berbeda isinya:
+  // bila key db terhapus tapi 'zona_kerja_session_v1' tersisa, Guard lolos
+  // lalu Shell menerima user null dan halaman jadi BLANK tanpa redirect.
+  const user = currentUser()
+  return user ? children : <Navigate to="/login" replace/>
 }
 export default function App() {
   return (

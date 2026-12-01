@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { loadDB, saveDB, login, register } from '@/lib/db.js'
-import { setCurrentUser } from '@/lib/supabase'
+import { loadDB, saveDB, login as dbLogin, register as dbRegister } from '@/lib/db.js'
+import { setCurrentUser, login as sbLogin, register as sbRegister, isSupabaseMode, saveCredId, supabase } from '@/lib/supabase'
 import { webauthnSupported, enroll, verify } from '@/lib/webauthn.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -12,32 +12,62 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs.j
 export default function Login() {
   const [form, setForm] = useState({username:'', password:'', name:'', teamId:''})
   const [err, setErr] = useState('')
+  const [info, setInfo] = useState('')
   const [fpMsg, setFpMsg] = useState('')
   const nav = useNavigate()
   const go = () => nav('/')
+  // Mode Supabase (URL asli terpasang) -> autentikasi lewat Supabase;
+  // tanpa URL -> mode lokal (localStorage).
+  const login = isSupabaseMode() ? sbLogin : dbLogin
+  const register = isSupabaseMode() ? sbRegister : dbRegister
 
   const doLogin = async e => {
     e.preventDefault()
-    const r = login(form.username, form.password)
+    setErr(''); setInfo('')
+    const r = await login(form.username, form.password)
     if (r.error) return setErr(r.error)
     await setCurrentUser(r.user)
     go()
   }
   const doRegister = async e => {
     e.preventDefault()
+    setErr(''); setInfo('')
     if (!form.name || !form.username || !form.password) return setErr('Lengkapi semua kolom')
-    const r = register(form)
+    const r = await register(form)
     if (r.error) return setErr(r.error)
+    if (r.pending) {
+      // Gabung tim yang sudah ada: akun menunggu persetujuan admin tim.
+      return setInfo('Pendaftaran berhasil. Akun Anda menunggu persetujuan admin tim — silakan masuk lagi setelah disetujui.')
+    }
     await setCurrentUser(r.user)
     go()
   }
   const fpLogin = async () => {
-    setFpMsg(''); setErr('')
+    setFpMsg(''); setErr(''); setInfo('')
     try {
-      await verify()
+      if (isSupabaseMode()) {
+        // Tanpa tahu siapa yang di depan layar: minta kredensial resident key,
+        // lalu cocokkan id yang disajikan dengan kolom users.cred_id.
+        const presented = await verify([])
+        if (!presented) return setErr('Fingerprint tidak dikenali di perangkat ini')
+        // .limit(1) (bukan .single()): 0 baris pada .single() = 406 + console error.
+        const { data: rows, error } = await supabase.from('users').select('*').eq('cred_id', presented).limit(1)
+        const data = (rows || [])[0]
+        if (error || !data) return setErr('Fingerprint tidak dikenali di perangkat ini')
+        if (data.status !== 'active') return setErr('Akun masih menunggu persetujuan admin')
+        await setCurrentUser(data)
+        return go()
+      }
       const db = loadDB()
-      const u = db.users.find(x=>x.id===db.session) || db.users.find(x=>x.credId)
-      if (!u) return setErr('Belum ada akun terdaftar fingerprint di perangkat ini')
+      const ids = db.users.filter(x=>x.credId).map(x=>x.credId)
+      if (!ids.length) return setErr('Belum ada akun terdaftar fingerprint di perangkat ini')
+      const presented = await verify(ids)
+      if (!presented) return setErr('Fingerprint tidak dikenali di perangkat ini')
+      // Identitas diambil dari kredensial yang BENAR-BENAR disajikan — bukan dari
+      // baris pertama di localStorage. credId palsu tidak akan pernah cocok.
+      const u = db.users.find(x=>x.credId === presented)
+      if (!u) return setErr('Fingerprint tidak dikenali di perangkat ini')
+      if (u.status !== 'active') return setErr('Akun masih menunggu persetujuan admin')
       db.session = u.id; saveDB(db)
       await setCurrentUser(u)
       go()
@@ -50,7 +80,9 @@ export default function Login() {
       const u = db.users.find(x=>x.id===db.session)
       if (!u) return setErr('Masuk dulu dengan password, lalu daftarkan fingerprint dari halaman Tim')
       const credId = await enroll(u)
-      u.credId = credId; saveDB(db); setFpMsg('✓ Fingerprint terdaftar! Gunakan untuk login berikutnya.')
+      u.credId = credId; saveDB(db)
+      await saveCredId(u.id, credId)
+      setFpMsg('✓ Fingerprint terdaftar! Gunakan untuk login berikutnya.')
     } catch(e) { setFpMsg(e.name==='NotAllowedError' ? 'Pendaftaran dibatalkan' : 'Gagal: '+(e.message||e.name)) }
   }
   return (
@@ -78,6 +110,7 @@ export default function Login() {
               <TabsTrigger value="daftar" className="flex-1" onClick={()=>setErr('')}>Daftar</TabsTrigger>
             </TabsList>
             {err && <div className="mb-4 text-[13px] font-bold text-red bg-red-soft p-3 rounded-xl">{err}</div>}
+            {info && <div className="mb-4 text-[13px] font-bold text-emerald-700 bg-emerald-50 p-3 rounded-xl">{info}</div>}
             <TabsContent value="login">
               <form onSubmit={doLogin} className="space-y-3">
                 <Field label="Username" value={form.username} onChange={v=>setForm({...form,username:v})}/>

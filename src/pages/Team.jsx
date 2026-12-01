@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
+import { saveCredId, supabase, isSupabaseMode } from '@/lib/supabase'
 import { webauthnSupported, enroll } from '@/lib/webauthn.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Card } from '@/components/ui/card.jsx'
@@ -8,16 +9,48 @@ import { Badge } from '@/components/ui/badge.jsx'
 export default function Team() {
   const [db, setDb] = useState(loadDB())
   const [msg, setMsg] = useState('')
+  const [sbMembers, setSbMembers] = useState(null)
+  const [sbTeam, setSbTeam] = useState(null)
   const user = currentUser()
-  const team = db.teams.find(t=>t.id===user.teamId)
-  const members = db.users.filter(u=>u.teamId===user.teamId)
+  const sbMode = isSupabaseMode()
+  // Mode Supabase: anggota & tim dibaca dari Supabase (pendaftar yang masih
+  // pending hidup di sana, bukan di localStorage). Mode lokal: dari localDB.
+  useEffect(() => {
+    if (!sbMode) return
+    let alive = true
+    ;(async () => {
+      const { data: ms } = await supabase.from('users').select('*').eq('team_id', user.teamId)
+      // .limit(1) (bukan .maybeSingle()): 0 baris pada .maybeSingle() = 406 + console error.
+      const { data: tms } = await supabase.from('teams').select('*').eq('id', user.teamId).limit(1)
+      const tm = (tms || [])[0]
+      if (!alive) return
+      setSbMembers(ms || [])
+      setSbTeam(tm || null)
+    })()
+    return () => { alive = false }
+  }, [user.teamId])
+  const team = sbMode ? sbTeam : db.teams.find(t=>t.id===user.teamId)
+  const members = sbMode ? (sbMembers || []) : db.users.filter(u=>u.teamId===user.teamId)
   const refresh = next => { saveDB(next); setDb({...next}) }
-  const approve = id => refresh({...db, users:db.users.map(u=>u.id===id?{...u,status:'active'}:u)})
-  const reject = id => refresh({...db, users:db.users.filter(u=>u.id!==id)})
+  const approve = async id => {
+    if (sbMode) {
+      await supabase.from('users').update({ status: 'active' }).eq('id', id)
+      setSbMembers(ms => (ms || []).map(u => u.id === id ? { ...u, status: 'active' } : u))
+    }
+    refresh({...db, users:db.users.map(u=>u.id===id?{...u,status:'active'}:u)})
+  }
+  const reject = async id => {
+    if (sbMode) {
+      await supabase.from('users').delete().eq('id', id)
+      setSbMembers(ms => (ms || []).filter(u => u.id !== id))
+    }
+    refresh({...db, users:db.users.filter(u=>u.id!==id)})
+  }
   const doEnroll = async () => {
     try {
       const credId = await enroll(user)
       refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId}:u)})
+      await saveCredId(user.id, credId)
       setMsg('✓ Fingerprint terdaftar — gunakan untuk login cepat')
     } catch(e) { setMsg(e.name==='NotAllowedError' ? 'Pendaftaran dibatalkan' : 'Gagal: '+(e.message||e.name)) }
     setTimeout(()=>setMsg(''),4000)
@@ -32,7 +65,7 @@ export default function Team() {
           <div className="text-[11.5px] font-bold text-inksoft uppercase">ID Tim (bagikan ke anggota)</div>
           <div className="font-disp text-2xl font-extrabold text-blue tracking-wider">{team?.id}</div>
         </div>
-        {user.role==='admin' && <Button onClick={regenTeamId} variant="secondary" size="sm" className="rounded-full ml-auto">Regenerate ID</Button>}
+        {user.role==='admin' && !sbMode && <Button onClick={regenTeamId} variant="secondary" size="sm" className="rounded-full ml-auto">Regenerate ID</Button>}
       </Card>
       <Card className="p-5">
         <h3 className="font-disp font-bold text-[14px] mb-3">Anggota ({members.filter(m=>m.status==='active').length} aktif)</h3>

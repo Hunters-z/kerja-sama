@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { currentUser, logout, loadDB, saveDB, logAct } from '@/lib/db.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -70,7 +70,9 @@ export default function Shell() {
   }, [])
   useEffect(() => { if (searchOpen) setTimeout(()=>searchRef.current?.focus(), 50) }, [searchOpen])
 
-  if (!user) return null
+  // Jangan pernah blank: bila user tidak ketemu (mis. sesi tidak konsisten),
+  // arahkan ke login — Guard sudah menjaga, ini lapis kedua.
+  if (!user) return <Navigate to="/login" replace/>
 
   const sync = () => force(v=>v+1)
   const db = loadDB()

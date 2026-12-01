@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { supabase, getCurrentUser, seedDemoData } from '@/lib/supabase'
-import { loadDB } from '@/lib/db.js'
+import { supabase, getCurrentUser, seedDemoData, isSupabaseMode } from '@/lib/supabase'
+import { loadDB, saveDB } from '@/lib/db.js'
 import { Card } from '@/components/ui/card.jsx'
 import { TrendingUp, ArrowRight, CalendarDays, BellRing, Vote, FolderKanban, FileText, FilePlus, Pin, Users, MessageSquare, PlusCircle, Clock } from 'lucide-react'
 
@@ -35,11 +35,26 @@ export default function Dashboard() {
   const [docs, setDocs] = useState([])
   const [polls, setPolls] = useState([])
   const [users, setUsers] = useState([])
+  const [teams, setTeams] = useState([])
   const [loading, setLoading] = useState(true)
+  const [seeding, setSeeding] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteText, setNoteText] = useState('')
+  const supabaseMode = isSupabaseMode()
 
   useEffect(() => {
+    async function loadSupabase(u) {
+      const { data: t } = await supabase.from('tasks').select('*').eq('team_id', u.team_id)
+      const { data: pjs } = await supabase.from('projects').select('*').eq('team_id', u.team_id)
+      const { data: dcs } = await supabase.from('docs').select('*').eq('team_id', u.team_id)
+      const { data: pls } = await supabase.from('polls').select('*').eq('team_id', u.team_id)
+      const { data: us } = await supabase.from('users').select('*').eq('team_id', u.team_id)
+      const { data: tms } = await supabase.from('teams').select('*').eq('id', u.team_id)
+      return { t: t || [], pjs: pjs || [], dcs: dcs || [], pls: pls || [], us: us || [], tms: tms || [] }
+    }
+    function applyData(d) {
+      setTasks(d.t); setProjects(d.pjs); setDocs(d.dcs); setPolls(d.pls); setUsers(d.us); setTeams(d.tms)
+    }
     async function load() {
       const u = await getCurrentUser()
       setUser(u)
@@ -49,50 +64,56 @@ export default function Dashboard() {
         return
       }
 
-      const p = new Date().toISOString().slice(0, 10)
-      const pWeek = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)
-
       // Fallback ke localDB jika Supabase URL belum diset (mode dev)
-      if (import.meta.env.VITE_SUPABASE_URL === 'https://placeholder.supabase.co' || !import.meta.env.VITE_SUPABASE_URL) {
+      if (!supabaseMode) {
         const db = loadDB()
         setTasks(db.tasks.filter(x => x.teamId === u.team_id))
         setProjects(db.projects.filter(x => x.teamId === u.team_id))
         setDocs(db.docs.filter(x => x.teamId === u.team_id))
         setPolls(db.polls.filter(x => x.teamId === u.team_id))
         setUsers(db.users.filter(x => x.teamId === u.team_id))
+        setTeams(db.teams.filter(x => x.id === u.team_id))
         setLoading(false)
         return
       }
-      
-      const { data: t } = await supabase.from('tasks').select('*').eq('team_id', u.team_id)
-      const { data: pjs } = await supabase.from('projects').select('*').eq('team_id', u.team_id)
-      const { data: dcs } = await supabase.from('docs').select('*').eq('team_id', u.team_id)
-      const { data: pls } = await supabase.from('polls').select('*').eq('team_id', u.team_id)
-      const { data: us } = await supabase.from('users').select('*').eq('team_id', u.team_id)
 
-      setTasks(t || [])
-      setProjects(pjs || [])
-      setDocs(dcs || [])
-      setPolls(pls || [])
-      setUsers(us || [])
-
-      if ((t?.length || 0) === 0 && u.team_id) {
-        await seedDemoData(u.team_id)
-        window.location.reload()
+      let d = await loadSupabase(u)
+      // Tim kosong: isi data demo lewat API (sekali), lalu baca ulang — TANPA
+      // window.location.reload() (pola lama me-reload tanpa henti bila seed gagal).
+      if (d.t.length === 0 && u.team_id) {
+        const r = await seedDemoData(u.team_id)
+        if (r.seeded) d = await loadSupabase(u)
       }
-
+      applyData(d)
       setLoading(false)
     }
     load()
   }, [])
+
+  const seedNow = async () => {
+    if (!user || seeding) return
+    setSeeding(true)
+    const r = await seedDemoData(user.team_id)
+    if (r.seeded) {
+      const { data: t } = await supabase.from('tasks').select('*').eq('team_id', user.team_id)
+      const { data: pjs } = await supabase.from('projects').select('*').eq('team_id', user.team_id)
+      const { data: dcs } = await supabase.from('docs').select('*').eq('team_id', user.team_id)
+      const { data: pls } = await supabase.from('polls').select('*').eq('team_id', user.team_id)
+      setTasks(t || []); setProjects(pjs || []); setDocs(dcs || []); setPolls(pls || [])
+    }
+    setSeeding(false)
+  }
 
   if (loading) return <div className="p-8 text-sm text-zinc-400">Memuat data dari Supabase...</div>
 
   const saveNote = e => {
     e.preventDefault()
     if (!noteText.trim()) return
-    const isPlaceholder = !import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL.includes('placeholder')
-    const doc = { id: 'D' + Date.now(), team_id: user.team_id, teamId: user.team_id, title: noteText.trim().slice(0, 60), category: 'Catatan', content: noteText.trim(), at: new Date().toISOString() }
+    const isPlaceholder = !supabaseMode
+    // Dokumen SELALU punya blocks (editor membaca active.blocks) — Quick Note
+    // lama yang hanya menyimpan `content` membuat /dokumen layar putih.
+    const doc = { id: 'D' + Date.now(), team_id: user.team_id, teamId: user.team_id, title: noteText.trim().slice(0, 60), category: 'Catatan', content: noteText.trim(), pic: user.name || '', updatedAt: 'Baru saja',
+      blocks: [{ id: 'b' + Date.now(), type: 'paragraph', content: noteText.trim() }], at: new Date().toISOString() }
     if (isPlaceholder) {
       const db = loadDB()
       db.docs = [doc, ...(db.docs || [])]
@@ -102,6 +123,20 @@ export default function Dashboard() {
       supabase.from('docs').insert([doc]).then(() => setDocs(d => [doc, ...d]))
     }
     setNoteText(''); setNoteOpen(false)
+  }
+
+  // Tunda tenggat tugas: Besok (+1 hari) / +3 Hari. Menulis balik ke sumber
+  // data yang sama dengan yang dibaca (Supabase di mode Supabase, localDB bila tidak).
+  const bumpDeadline = async (t, days) => {
+    const d = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10)
+    if (supabaseMode) {
+      await supabase.from('tasks').update({ deadline: d }).eq('id', t.id)
+    } else {
+      const db = loadDB()
+      db.tasks = db.tasks.map(x => x.id === t.id ? { ...x, deadline: d } : x)
+      saveDB(db)
+    }
+    setTasks(ts => ts.map(x => x.id === t.id ? { ...x, deadline: d } : x))
   }
 
   if (!user) {
@@ -128,7 +163,7 @@ export default function Dashboard() {
   }
 
   const today = new Date().toISOString().slice(0, 10)
-  const team = null
+  const team = teams.find(t => t.id === user.team_id) || null
   const due = tasks.filter(t => t.deadline && t.deadline <= today && t.status !== 'Done')
   const upcoming = tasks.filter(t => t.deadline && t.deadline > today && t.deadline <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) && t.status !== 'Done')
   const pinned = tasks.filter(t => t.pinned && t.status !== 'Done')
@@ -168,6 +203,16 @@ export default function Dashboard() {
       </div>
 
       {/* Progress strip */}
+      {tasks.length === 0 && (
+        <Card className="p-6 text-center">
+          <p className="text-sm font-semibold text-ink dark:text-white">Belum ada tugas di tim ini</p>
+          <p className="mt-1 text-xs text-inksoft dark:text-zinc-400">Mulai dengan membuat tugas pertama, atau muat data demo bila memakai Supabase.</p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button onClick={() => navigate('/tugas?new=1')} className="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 dark:bg-zinc-100 dark:text-zinc-900">+ Buat Tugas Pertama</button>
+            {supabaseMode && <button onClick={seedNow} disabled={seeding} className="rounded-lg border border-line px-4 py-2 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200">{seeding ? 'Memuat…' : 'Muat Data Demo'}</button>}
+          </div>
+        </Card>
+      )}
       <Card className="p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
@@ -186,7 +231,7 @@ export default function Dashboard() {
             <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />Berjalan: <strong className="font-mono text-ink dark:text-zinc-200">{tasks.filter(t => t.status === 'On Progress' || t.status === 'Review').length}</strong></span>
             <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />Menunggu: <strong className="font-mono text-ink dark:text-zinc-200">{tasks.filter(t => t.status === 'To Do').length}</strong></span>
           </div>
-          <span className="text-[11px] font-medium text-ink hover:underline dark:text-zinc-200">Lihat Progres per Proyek →</span>
+          <button onClick={() => navigate('/proyek')} className="text-[11px] font-medium text-ink hover:underline dark:text-zinc-200">Lihat Progres per Proyek →</button>
         </div>
       </Card>
 
@@ -206,7 +251,7 @@ export default function Dashboard() {
             </div>
             <div className="mt-3 flex items-baseline justify-between">
               <span className="font-mono text-2xl font-semibold text-ink dark:text-white">{c.v}</span>
-              <span className="text-[11px] text-dim group-hover:text-ink transition flex items-center gap-1">Tinjau<ArrowRight className="h-3 w-3" strokeWidth={1.5} /></span>
+              <button onClick={() => navigate('/tugas')} className="text-[11px] text-dim group-hover:text-ink transition flex items-center gap-1">Tinjau<ArrowRight className="h-3 w-3" strokeWidth={1.5} /></button>
             </div>
           </div>
         ))}
@@ -241,7 +286,7 @@ export default function Dashboard() {
                 <BellRing className="h-4 w-4 text-inksoft" strokeWidth={1.5} />
                 <h2 className="text-sm font-semibold text-ink dark:text-white">Pengingat & Tenggat Lainnya</h2>
               </div>
-              <div className="text-xs font-medium text-zinc-600 hover:text-zinc-700 dark:text-zinc-400 cursor-default">+ Tambah Pengingat</div>
+              <button onClick={() => navigate('/tugas?new=1')} className="text-xs font-medium text-zinc-600 hover:text-zinc-700 dark:text-zinc-400">+ Tambah Pengingat</button>
             </div>
             <div className="divide-y divide-line dark:divide-zinc-800">
             {activeReminderList.map(t => (
@@ -266,8 +311,8 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                  <button className="rounded-md border border-line bg-surface px-2 py-1 text-[10px] font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition cursor-default">Besok</button>
-                  <button className="rounded-md border border-line bg-surface px-2 py-1 text-[10px] font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition cursor-default">+3 Hari</button>
+                  <button onClick={() => bumpDeadline(t, 1)} className="rounded-md border border-line bg-surface px-2 py-1 text-[10px] font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition cursor-pointer">Besok</button>
+                  <button onClick={() => bumpDeadline(t, 3)} className="rounded-md border border-line bg-surface px-2 py-1 text-[10px] font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition cursor-pointer">+3 Hari</button>
                   <StatusPill s={t.status} />
                 </div>
               </div>

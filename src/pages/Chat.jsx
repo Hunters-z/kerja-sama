@@ -5,6 +5,8 @@ import { Pin, Reply, BellPlus, Vote, MessageCircle, FileText, Hash, X, CornerDow
 
 const MAX_FILE = 500 * 1024
 
+const fmtSize = n => n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B'
+
 // Default channel setup based on mockup
 const DEFAULT_CHANNELS = [
   { id: 'ch-umum', type: 'channel', name: 'umum', topic: 'Pengumuman lintas tim, pembaruan kebijakan, dan info harian' },
@@ -89,7 +91,7 @@ export default function Chat() {
     if (file) {
       if (file.size > MAX_FILE) { alert('File maksimal 500 KB (mode demo).'); return }
       const reader = new FileReader()
-      reader.onload = () => finish({ ...db, messages: [...db.messages, { ...base, file: { name: file.name, type: file.type, data: reader.result } }] })
+      reader.onload = () => finish({ ...db, messages: [...db.messages, { ...base, file: { name: file.name, type: file.type, size: file.size, data: reader.result } }] })
       reader.readAsDataURL(file)
     } else finish({ ...db, messages: [...db.messages, base] })
   }
@@ -286,6 +288,7 @@ export default function Chat() {
                         <a href={m.file.data} download={m.file.name} className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-[12.5px] font-semibold border border-line dark:border-zinc-700 bg-subtle dark:bg-zinc-800 hover:bg-canvas dark:hover:bg-zinc-800/80 transition">
                           <FileText className="w-4 h-4" strokeWidth={1.5} />
                           {m.file.name}
+                          {m.file.size != null && <span className="font-normal text-dim dark:text-zinc-500">· {fmtSize(m.file.size)}</span>}
                         </a>
                       )}
 
@@ -358,6 +361,18 @@ export default function Chat() {
               <div className="flex items-center justify-between border-t border-line bg-subtle px-4 py-1.5 text-[11px] text-inksoft dark:border-zinc-800 dark:bg-zinc-950">
                 <span className="truncate">Membalas <strong className="text-ink dark:text-zinc-200">{replyTo.name}</strong>: <span className="opacity-70">{replyTo.text.slice(0, 40)}</span></span>
                 <button onClick={() => setReplyTo(null)} className="text-dim hover:text-ink"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
+              </div>
+            )}
+
+            {/* File terpilih (pratinjau sebelum kirim) */}
+            {file && (
+              <div className="flex items-center justify-between border-t border-line bg-subtle px-4 py-2 text-[12px] text-inksoft dark:border-zinc-800 dark:bg-zinc-950">
+                <span className="flex items-center gap-2 truncate">
+                  <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                  <span className="truncate font-medium text-ink dark:text-zinc-200">{file.name}</span>
+                  <span className="text-dim shrink-0">· {fmtSize(file.size)}</span>
+                </span>
+                <button type="button" title="Hapus lampiran" onClick={() => { setFile(null); if (document.getElementById('zk-file')) document.getElementById('zk-file').value = '' }} className="text-dim hover:text-ink shrink-0 ml-2"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
               </div>
             )}
 
