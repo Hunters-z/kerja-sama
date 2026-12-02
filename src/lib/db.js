@@ -73,7 +73,13 @@ export function loadDB() {
     return db
   } catch { return seed() }
 }
-export function saveDB(db) { localStorage.setItem(KEY, JSON.stringify(db)) }
+// C1-F1 (KS-1): simpan bisa gagal (QuotaExceededError — mis. lampiran chat
+// menumpuk). Jangan lempar ke pemanggil sampai handler mati: kembalikan
+// false agar pemanggil bisa memberi tahu pengguna; state in-memory tetap jalan.
+export function saveDB(db) {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true }
+  catch (e) { console.warn('saveDB gagal (penyimpanan browser penuh?):', e); return false }
+}
 export function logAct(db, actor, action, icon='activity') {
   db.activity = [{ id:'a'+Date.now(), teamId:actor.teamId, actor:actor.name, action, icon, at:new Date().toISOString() }, ...(db.activity||[])].slice(0,80)
 }

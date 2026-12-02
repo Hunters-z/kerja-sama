@@ -89,15 +89,23 @@ create table activity (
   created_at timestamptz default now()
 );
 create table attendance (
-  id text primary key,
+  id text primary key default ('a' || gen_random_uuid()::text), -- default server-side: insert langsung (API) tanpa id tetap dapat id
   team_id text references teams(id),
   user_id text,
   in_at bigint, -- epoch ms saat absen masuk (`in` tidak bisa jadi nama kolom: kata kunci SQL)
   out_at bigint, -- epoch ms saat absen pulang, null bila belum pulang
-  method_in text, -- 'fingerprint' | 'password': cara verifikasi saat absen masuk
-  method_out text, -- cara verifikasi saat absen pulang
+  -- B2-F2 (KS-1): method HANYA boleh 'fingerprint' | 'password' (NULL = record
+  -- lama). Ini membatasi nilai, BUKAN membuktikan biometrik: nilai tetap
+  -- self-reported dari klien — pembuktian butuh atestasi server-side (RPC).
+  method_in text check (method_in is null or method_in in ('fingerprint', 'password')), -- 'fingerprint' | 'password': cara verifikasi saat absen masuk
+  method_out text check (method_out is null or method_out in ('fingerprint', 'password')), -- cara verifikasi saat absen pulang
   created_at timestamptz default now()
 );
+-- A3-F1 (KS-1): satu absen masuk per pengguna per hari — batas hari UTC
+-- (in_at/86400000 = nomor hari UTC dari epoch-ms; pembagian bilangan bulat
+-- itu IMMUTABLE sehingga bisa dipakai di index). Batas hari WIB bisa bergeser
+-- ±7 jam dari batas ini; aplikasi juga menegakkan satu-per-hari lokal.
+create unique index attendance_user_day_idx on attendance (user_id, (in_at / 86400000));
 
 -- 1.2 RLS (Row Level Security) - Semua data per team, user hanya lihat data timnya sendiri
 alter table teams enable row level security;
@@ -160,8 +168,8 @@ create policy "snippets insert" on snippets for insert with check (exists (selec
 create policy "snippets update" on snippets for update using (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id)) with check (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id));
 create policy "snippets delete" on snippets for delete using (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id));
 
-create policy "messages insert" on messages for insert with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id));
-create policy "messages update" on messages for update using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id)) with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id));
+create policy "messages insert" on messages for insert with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
+create policy "messages update" on messages for update using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text) with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
 create policy "messages delete" on messages for delete using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id));
 
 create policy "polls insert" on polls for insert with check (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
@@ -173,10 +181,13 @@ create policy "activity update" on activity for update using (exists (select 1 f
 create policy "activity delete" on activity for delete using (exists (select 1 from users u10 where u10.id = auth.uid() and u10.status = 'active' and u10.team_id = activity.team_id));
 
 -- Attendance: mengikuti pola tasks (keanggotaan tim via auth.uid() +
--- status active, lihat catatan 1.2b).
+-- status active, lihat catatan 1.2b) — DITAMBAH ikatan aktor (KS-1 A3-F1):
+-- user_id baris HARUS = auth.uid() pemanggil, jadi anggota aktif tidak bisa
+-- absen masuk atas nama anggota lain atau menutup baris absen orang lain.
+-- (B2-F3: ikatan yang sama diterapkan ke policy messages insert/update.)
 create policy "attendance access" on attendance for select using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
-create policy "attendance insert" on attendance for insert with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
-create policy "attendance update" on attendance for update using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id)) with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
+create policy "attendance insert" on attendance for insert with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text);
+create policy "attendance update" on attendance for update using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text) with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text));
 create policy "attendance delete" on attendance for delete using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
 
 -- 1.2d Fungsi RPC untuk login pakai username (mode Supabase) + pembatasan laju.
@@ -218,6 +229,11 @@ create table username_lookup_log (
 alter table username_lookup_log enable row level security;
 -- TIDAK ada policy untuk username_lookup_log (sengaja): klien tidak bisa
 -- membaca/menulisnya; hanya fungsi SECURITY DEFINER yang mengaksesnya.
+-- A2-F1 (KS-1): tanpa index, tiap pemanggilan lookup_email_by_username
+-- menjalankan delete + 2x count(*) sebagai sequential scan atas seluruh log.
+create index username_lookup_log_username_created_idx on username_lookup_log (username_key, created_at);
+create index username_lookup_log_ip_created_idx on username_lookup_log (ip, created_at);
+create index username_lookup_log_created_idx on username_lookup_log (created_at);
 
 create or replace function public.lookup_email_by_username(p_username text)
 returns text
@@ -347,10 +363,11 @@ begin
     return to_jsonb(v_row);
   end if;
   -- Tim baru (ID Tim kosong, atau ID yang dimasukkan ternyata belum ada):
-  -- pendaftar adalah pendiri tim — buat tim (ID acak dari CSPRNG) + admin + active.
+  -- pendaftar adalah pendiri tim — buat tim (ID acak dari CSPRNG, 12 hex =
+  -- 48 bit, KS-1 A2-F5) + admin + active.
   loop
     v_attempts := v_attempts + 1;
-    v_tid := 'T-' || upper(substr(md5(gen_random_uuid()::text), 1, 8));
+    v_tid := 'T-' || upper(substr(md5(gen_random_uuid()::text), 1, 12));
     begin
       insert into public.teams (id, name) values (v_tid, 'Tim ' || v_username);
       exit;
@@ -365,6 +382,10 @@ begin
       values (v_uid::text, v_tid, v_name, v_username, v_email, null, 'admin', 'active')
       returning * into v_row;
   exception when unique_violation then
+    -- A2-F2 (KS-1): race username kalah — tim yang baru dibuat di atas jadi
+    -- yatim (tidak ada anggota). Hapus tim itu bila masih kosong, agar tidak
+    -- meninggalkan tim kosong permanen yang tak terlihat / tak bisa di-join.
+    delete from public.teams where id = v_tid and not exists (select 1 from public.users where team_id = v_tid);
     select * into v_row from public.users where id = v_uid::text;
     if found then
       return to_jsonb(v_row);
@@ -379,6 +400,10 @@ begin
 end;
 $$;
 grant execute on function public.register_member(text, text, text) to authenticated;
+-- A2-F4 (KS-1): CREATE FUNCTION memberi EXECUTE ke PUBLIC secara default —
+-- grant `to authenticated` saja tidak membatasi eksekusi ke authenticated.
+-- Cabut dari PUBLIC agar hanya peran authenticated yang bisa memanggil.
+revoke execute on function public.register_member(text, text, text) from public;
 
 -- admin_update_member: ubah status dan/atau role anggota — HANYA admin AKTIF
 -- dari tim yang sama, dan TIDAK BOLEH menargetkan diri sendiri (admin tidak
@@ -425,15 +450,25 @@ begin
   if v_status is null and v_role is null then
     return jsonb_build_object('error', 'invalid_input');
   end if;
+  -- A2-F3 (KS-1): cek admin di atas dilakukan tanpa lock — admin yang
+  -- didemosi bersamaan oleh admin lain tetap lolos mutasi (TOCTOU). Penegakan
+  -- akhir dilipat ke klausa WHERE: bila pemanggil bukan lagi admin aktif tim
+  -- yang sama saat UPDATE jalan, 0 baris terpengaruh -> kembalikan not_admin.
   update public.users
     set status = coalesce(v_status, status),
         role = coalesce(v_role, role)
     where id = v_target.id
+      and exists (select 1 from public.users m where m.id = v_uid::text and m.status = 'active' and m.role = 'admin' and m.team_id = v_target.team_id)
     returning * into v_target;
+  if not found then
+    return jsonb_build_object('error', 'not_admin');
+  end if;
   return to_jsonb(v_target);
 end;
 $$;
 grant execute on function public.admin_update_member(text, text, text) to authenticated;
+-- A2-F4 (KS-1): cabut EXECUTE default dari PUBLIC (lihat register_member).
+revoke execute on function public.admin_update_member(text, text, text) from public;
 
 -- admin_remove_member: hapus anggota dari tim — HANYA admin AKTIF dari tim
 -- yang sama, dan TIDAK BOLEH menghapus diri sendiri. Dipakai halaman Tim
@@ -466,11 +501,21 @@ begin
   if v_target.id = v_me.id then
     return jsonb_build_object('error', 'cannot_self');
   end if;
-  delete from public.users where id = v_target.id;
+  -- A2-F3 (KS-1): recheck admin dilipat ke WHERE seperti admin_update_member
+  -- (TOCTOU): bila pemanggil bukan lagi admin aktif tim yang sama, 0 baris
+  -- terhapus -> kembalikan not_admin.
+  delete from public.users
+    where id = v_target.id
+      and exists (select 1 from public.users m where m.id = v_uid::text and m.status = 'active' and m.role = 'admin' and m.team_id = v_target.team_id);
+  if not found then
+    return jsonb_build_object('error', 'not_admin');
+  end if;
   return jsonb_build_object('ok', true, 'id', v_target.id);
 end;
 $$;
 grant execute on function public.admin_remove_member(text) to authenticated;
+-- A2-F4 (KS-1): cabut EXECUTE default dari PUBLIC (lihat register_member).
+revoke execute on function public.admin_remove_member(text) from public;
 
 -- set_own_cred_id: simpan cred_id WebAuthn (fingerprint) — HANYA baris
 -- sendiri (id = auth.uid()) dan HANYA kolom cred_id. Dipakai halaman Tim dan
@@ -500,6 +545,9 @@ begin
 end;
 $$;
 grant execute on function public.set_own_cred_id(text) to authenticated;
+-- A2-F4 (KS-1): cabut EXECUTE default dari PUBLIC (lihat register_member).
+-- lookup_email_by_username sengaja TIDAK dicabut: memang untuk anon.
+revoke execute on function public.set_own_cred_id(text) from public;
 
 -- 1.3 Seed Data (Admin Demo)
 -- Password seed di bawah ini adalah HASH demo (salt tetap, format

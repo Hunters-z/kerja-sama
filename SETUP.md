@@ -48,6 +48,39 @@ create unique index if not exists users_username_lower_idx on users (lower(usern
 --    karena memakai CREATE OR REPLACE.)
 ```
 
+```sql
+-- 5. Migrasi KS-1 (2026-12-02, perbaikan audit KS-1 — jalankan SETELAH blok
+--    1-4; policy attendance/messages dibuat ulang dari §1.2 terbaru):
+--    a. Ikat user_id absen & pesan ke auth.uid() — drop policy lama, buat
+--       ulang dari supabase.sql (blok "messages insert/update" dan
+--       "attendance insert/update" terbaru, keduanya mensyaratkan
+--       user_id = auth.uid()::text).
+--    b. Satu absen masuk per pengguna per hari (gagal bila sudah ada baris
+--       ganda untuk user+hari yang sama — bersihkan dulu):
+--       create unique index if not exists attendance_user_day_idx
+--         on attendance (user_id, (in_at / 86400000));
+--    c. Default id server-side + batasi method (gagal bila ada method di
+--       luar fingerprint/password — bersihkan dulu):
+--       alter table attendance alter column id
+--         set default ('a' || gen_random_uuid()::text);
+--       alter table attendance add constraint attendance_method_in_check
+--         check (method_in is null or method_in in ('fingerprint', 'password'));
+--       alter table attendance add constraint attendance_method_out_check
+--         check (method_out is null or method_out in ('fingerprint', 'password'));
+--    d. Index tabel log lookup (A2-F1):
+--       create index if not exists username_lookup_log_username_created_idx
+--         on username_lookup_log (username_key, created_at);
+--       create index if not exists username_lookup_log_ip_created_idx
+--         on username_lookup_log (ip, created_at);
+--       create index if not exists username_lookup_log_created_idx
+--         on username_lookup_log (created_at);
+--    e. REVOKE EXECUTE FROM PUBLIC di 4 RPC authenticated-only (A2-F4)
+--       + definisi RPC terbaru (register_member, admin_update_member,
+--       admin_remove_member, set_own_cred_id — CREATE OR REPLACE dari
+--       supabase.sql §1.2e, termasuk hapus tim yatim A2-F2, recheck admin
+--       A2-F3, dan ID tim 12 hex A2-F5).
+```
+
 ## 2. Setup Environment Variables
 1. Copy file `.env.example` menjadi `.env`:
    ```bash

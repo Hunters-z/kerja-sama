@@ -69,7 +69,10 @@ export default function Team() {
     } catch(e) { setMsg(e.name==='NotAllowedError' ? 'Pendaftaran dibatalkan' : 'Gagal: '+(e.message||e.name)) }
     setTimeout(()=>setMsg(''),4000)
   }
-  const regenTeamId = () => refresh({...db, teams:db.teams.map(t=>t.id===user.teamId?{...t, id:'T-'+Math.random().toString(36).slice(2,7).toUpperCase()}:t)})
+  // C2-F3 (KS-1): tombol Regenerate ID DIHAPUS — dulu hanya menulis ulang
+  // teams[].id tanpa memperbarui users[].teamId (dan channel/tugas/dokumen
+  // yang difilter teamId), sehingga satu klik mengasingkan seluruh tim tanpa
+  // jalan pulih di UI. ID tim tidak lagi bisa diubah.
   return (
     <div className="p-4 md:p-7 max-w-4xl mx-auto">
       <h1 className="font-disp text-lg md:text-xl font-extrabold mb-5">Tim</h1>
@@ -79,7 +82,6 @@ export default function Team() {
           <div className="text-[11.5px] font-bold text-inksoft uppercase">ID Tim (bagikan ke anggota)</div>
           <div className="font-disp text-2xl font-extrabold text-blue tracking-wider">{team?.id}</div>
         </div>
-        {user.role==='admin' && !sbMode && <Button onClick={regenTeamId} variant="secondary" size="sm" className="rounded-full ml-auto">Regenerate ID</Button>}
       </Card>
       <Card className="p-5">
         <h3 className="font-disp font-bold text-[14px] mb-3">Anggota ({members.filter(m=>m.status==='active').length} aktif)</h3>

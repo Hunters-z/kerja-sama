@@ -17,14 +17,18 @@ export default function Voting() {
     persist(next)
   }
   const toggleClose = p => {
-    const next = { ...db, polls:db.polls.map(x=>x.id===p.id?{...x, closed: p.by===user.name || user.role==='admin' ? !p.closed : p.closed}:x) }
+    // C2-F4: hanya pembuat (byId, bukan display name) atau admin yang boleh
+    // mengunci/membuka — dicek di dalam fungsi, bukan hanya saat render.
+    // Poll lama tanpa byId fallback ke perbandingan nama.
+    const isOwner = p.byId ? p.byId === user.id : p.by === user.name
+    const next = { ...db, polls:db.polls.map(x=>x.id===p.id?{...x, closed: isOwner || user.role==='admin' ? !p.closed : p.closed}:x) }
     persist(next)
   }
   const create = e => {
     e.preventDefault()
     const opts = form.options.filter(o=>o.trim())
     if (!form.q.trim() || opts.length<2) return
-    const next = { ...db, polls:[...(db.polls||[]), { id:'p'+Date.now(), teamId:user.teamId, q:form.q.trim(), options:opts, votes:{}, by:user.name, closed:false, deadline:form.deadline }] }
+    const next = { ...db, polls:[...(db.polls||[]), { id:'p'+Date.now(), teamId:user.teamId, q:form.q.trim(), options:opts, votes:{}, by:user.name, byId:user.id, closed:false, deadline:form.deadline }] }
     logAct(next, {name:user.name, teamId:user.teamId}, 'membuat voting "'+form.q.trim()+'"', 'vote')
     persist(next); setModal(false); setForm({ q:'', options:['',''], deadline:'' })
   }
@@ -79,7 +83,7 @@ export default function Voting() {
             </div>
             <div className="mt-4 pt-3 border-t border-line dark:border-zinc-800 flex items-center justify-between text-xs">
               <span className="text-[11px] text-dim">Pilihan tunggal</span>
-              {(p.by===user.name || user.role==='admin') && (
+              {((p.byId ? p.byId === user.id : p.by === user.name) || user.role === 'admin') && (
                 <button onClick={()=>toggleClose(p)} className="inline-flex items-center gap-1 text-[11px] font-medium text-inksoft hover:text-ink">
                   {p.closed ? <Unlock className="h-3 w-3" strokeWidth={1.5}/> : <Lock className="h-3 w-3" strokeWidth={1.5}/>}
                   {p.closed?'Buka Kembali':'Kunci Keputusan'}</button>)}

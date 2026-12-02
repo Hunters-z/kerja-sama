@@ -117,9 +117,10 @@ export default function AttendanceMod() {
     try {
       if (sbMode) {
         // Mode Supabase: tidak ada hash kata sandi tersimpan (kredensial
-        // disimpan Supabase Auth) — verifikasi dengan masuk ulang lewat Auth
-        // memakai email akun (login mode Supabase pakai email + kata sandi).
-        if (await checkSupabasePassword(user.email, pw)) return doMark('password')
+        // disimpan Supabase Auth) — verifikasi dengan masuk ulang lewat Auth.
+        // Email diambil dari sesi hidup di dalam checkSupabasePassword
+        // (B1-F3), bukan dari parameter — pemanggil tidak mengirim email.
+        if (await checkSupabasePassword(pw)) return doMark('password')
         setErr('Kata sandi salah')
         setBusy(false)
         return
@@ -165,6 +166,7 @@ export default function AttendanceMod() {
       </Card>
       <Card className="p-5">
         <h3 className="font-disp font-bold text-[14px] mb-2">Hadir hari ini ({todayAll.length}){sbMode ? ' · online' : ''}</h3>
+        {sbMode && <p className="text-[11px] text-inksoft mb-2">Cara verifikasi di bawah ini dilaporkan oleh pengguna (self-reported) — bukan bukti biometrik yang diverifikasi server.</p>}
         {todayAll.map(a=>(
           <div key={a._attId || a.userId} className="flex gap-2.5 py-2 text-[13.5px] border-b border-line last:border-0">
             <b>{displayName(a)}</b>

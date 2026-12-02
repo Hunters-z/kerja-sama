@@ -96,8 +96,11 @@ export async function getCurrentUser() {
         if (u) return { ...u, team_id: u.teamId || 'T-DEMO' }
       }
     } catch {}
-    // Fallback default admin user jika localStorage kosong
-    return { id: 'u-admin', team_id: 'T-DEMO', name: 'Admin Demo', username: 'admin', role: 'admin' }
+    // B1-F4 (KS-1): sesi ada tapi tidak ada baris lokal yang cocok -> null,
+    // bukan demo admin hardcode (dulu: fabrikasi identitas admin diam-diam
+    // pada state basi). Akun demo tetap bisa masuk lewat login biasa
+    // (seed db.js: u1 admin / u2 budi).
+    return null
   }
 
   // Mode Supabase: sesi Auth adalah sumber kebenaran — tanpa sesi Auth yang
@@ -207,11 +210,14 @@ export async function login(identifier, password) {
   // Baris users dicari berdasarkan UID Auth (id = UID Auth). Bila belum ada
   // (login pertama setelah konfirmasi email), buat dari metadata Auth.
   const { data: rows, error: rowErr } = await supabase.from('users').select('*').eq('id', auth.user.id).limit(1)
-  if (rowErr) return { error: rowErr.message }
+  // B1-F1 (KS-1): pembuatan profil gagal -> jangan sisakan sesi Auth hidup
+  // (meniru jalur pending di bawah): sesi JWT tanpa baris users melanggar
+  // invarian "sesi = pengguna terdaftar".
+  if (rowErr) { try { await supabase.auth.signOut() } catch {} return { error: rowErr.message } }
   let data = (rows || [])[0]
   if (!data) {
     const done = await ensureProfileRow(auth.user)
-    if (done.error) return { error: done.error }
+    if (done.error) { try { await supabase.auth.signOut() } catch {} return { error: done.error } }
     data = done.user
   }
   if (data.status !== 'active') {
@@ -279,7 +285,10 @@ export async function register({ name, username, email, password, teamId }) {
     // Lengkapi profil sekarang (baris users + tim bila perlu).
     const done = await ensureProfileRow(auth.user)
     if (done.error) return { error: done.error }
+    // B1-F2 (KS-1): profil hasil register tidak aktif (pending) -> sign-out,
+    // meniru login(): invarian "pending = signed out" berlaku di kedua jalur.
     if (done.user.status === 'active') await setCurrentUser(done.user)
+    else { try { await supabase.auth.signOut() } catch {} }
     return { user: done.user, pending: done.user.status !== 'active' }
   }
   return { confirmEmail: true }
@@ -299,11 +308,25 @@ export async function logout() {
 // tidak ada hash kata sandi tersimpan untuk akun Auth, jadi identitas dinilai
 // dengan masuk ulang memakai kredensial yang sama. Mengembalikan true bila
 // kata sandi benar (sesi diperbarui untuk user yang sama).
-export async function checkSupabasePassword(email, password) {
-  const clean = cleanEmail(email)
-  if (!clean) return false
-  const { data, error } = await supabase.auth.signInWithPassword({ email: clean, password })
-  return !error && !!data?.user
+// B1-F3 (KS-1): email diambil dari SESI HIDUP, bukan dari parameter pemanggil
+// (satu-satunya pemanggil dulu memakai email dari cermin lokal yang bisa
+// ditulis klien). Setelah signIn, data.user.id HARUS sama dengan uid sesi
+// sebelum panggilan — bila berbeda, sign-out + false (mencegah split-brain:
+// cermin menampilkan user lama sementara sesi Auth — dan semua tulis RLS
+// berikutnya — milik akun lain). Kata sandi salah saja (error) TIDAK
+// sign-out: sesi lama tetap utuh sehingga tidak ada split-brain.
+export async function checkSupabasePassword(password) {
+  const { data: { session } } = await supabase.auth.getSession()
+  const sessionEmail = session?.user?.email
+  const sessionUid = session?.user?.id
+  if (!sessionEmail || !sessionUid) return false
+  const { data, error } = await supabase.auth.signInWithPassword({ email: sessionEmail, password })
+  if (error || !data?.user) return false
+  if (data.user.id !== sessionUid) {
+    try { await supabase.auth.signOut() } catch {}
+    return false
+  }
+  return true
 }
 
 // Simpan credId WebAuthn ke kolom users.cred_id (mode Supabase saja).

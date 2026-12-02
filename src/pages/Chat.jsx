@@ -5,6 +5,26 @@ import { Pin, Reply, BellPlus, Vote, MessageCircle, FileText, Hash, X, CornerDow
 
 const MAX_FILE = 500 * 1024
 
+// C1-F1 (KS-1): allowlist lampiran chat — file apa pun (HTML, SVG berskrip,
+// JS) sebelumnya diterima lalu dirender sebagai data: URL; dibuka di tab baru
+// bisa mengeksekusi skrip di luar origin aplikasi. text/html dan
+// image/svg+xml selalu ditolak; yang diizinkan hanya gambar non-SVG, PDF,
+// teks, dan dokumen Office umum (dicek MIME + ekstensi).
+const ALLOWED_FILE_TYPES = [
+  'image/png', 'image/jpeg', 'image/gif', 'image/webp',
+  'application/pdf', 'text/plain',
+  'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]
+const ALLOWED_FILE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
+const isAllowedFile = f => {
+  if (!f) return false
+  if (f.type === 'text/html' || f.type === 'image/svg+xml') return false
+  const ext = (f.name.split('.').pop() || '').toLowerCase()
+  return ALLOWED_FILE_TYPES.includes(f.type) || ALLOWED_FILE_EXTS.includes(ext)
+}
+
 const fmtSize = n => n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B'
 
 // Default channel setup based on mockup
@@ -39,7 +59,13 @@ export default function Chat() {
   const [deleteChId, setDeleteChId] = useState(null)
   const bottomRef = useRef(null)
   const refresh = () => setDb(loadDB())
-  const persist = next => { saveDB(next); setDb(next) }
+  // C1-F1: saveDB bisa melempar QuotaExceededError bila lampiran menumpuk —
+  // beri tahu pengguna, jangan biarkan handler mati diam-diam.
+  const persist = next => { if (!saveDB(next)) alert('Gagal menyimpan — penyimpanan browser penuh. Hapus lampiran/pesan lama lalu coba lagi.'); setDb(next) }
+
+  // C2-F4: siapa boleh menutup voting — pembuat (byId, bukan display name)
+  // atau admin. Poll lama tanpa byId fallback ke perbandingan nama.
+  const canClosePoll = p => (p.byId ? p.byId === user.id : p.by === user.name) || user.role === 'admin'
 
   // Ensure channels exist in DB for this team
   useEffect(() => {
@@ -80,12 +106,13 @@ export default function Chat() {
     if (pollMode) {
       const opts = pollOpts.filter(o => o.trim())
       if (!pollQ.trim() || opts.length < 2) return
-      const next = { ...db, polls: [...(db.polls || []), { id: 'p' + Date.now(), teamId: user.teamId, channelId: activeChannelId, q: pollQ, options: opts, votes: {}, by: user.name, closed: false }] }
+      const next = { ...db, polls: [...(db.polls || []), { id: 'p' + Date.now(), teamId: user.teamId, channelId: activeChannelId, q: pollQ, options: opts, votes: {}, by: user.name, byId: user.id, closed: false }] }
       logAct(next, { name: user.name, teamId: user.teamId }, 'membuat voting di kanal #' + activeChannel.name, 'vote')
       persist(next); setPollQ(''); setPollOpts(['', '']); setPollMode(false)
       return
     }
     if (!text.trim() && !file) return
+    if (file && !isAllowedFile(file)) { alert('Jenis file tidak diizinkan. Lampiran yang diterima: gambar (PNG/JPG/GIF/WebP), PDF, TXT, dan dokumen Office (DOC/DOCX/XLS/XLSX/PPT/PPTX).'); return }
     const base = { id: 'm' + Date.now(), teamId: user.teamId, channelId: activeChannelId, userId: user.id, name: user.name, role: 'Anggota', text: text.trim(), file: null, at: new Date().toISOString(), replyTo: replyTo ? (replyTo.name + ': ' + replyTo.text.slice(0, 80)) : null, reactions: [] }
     const finish = next => { persist(next); setText(''); setFile(null); setReplyTo(null); if (document.getElementById('zk-file')) document.getElementById('zk-file').value = '' }
     if (file) {
@@ -97,7 +124,14 @@ export default function Chat() {
   }
 
   const votePoll = (pollId, optIdx) => persist({ ...db, polls: db.polls.map(p => p.id === pollId ? { ...p, votes: { ...p.votes, [user.id]: optIdx } } : p) })
-  const closePoll = pollId => { const next = { ...db, polls: db.polls.map(p => p.id === pollId ? { ...p, closed: true } : p) }; logAct(next, { name: user.name, teamId: user.teamId }, 'menutup voting', 'lock'); persist(next) }
+  // C2-F4: penutupan voting diotorisasi di dalam fungsi (bukan hanya saat
+  // render) — pembuat (byId) atau admin; display name yang sama tidak cukup.
+  const closePoll = pollId => {
+    const p = (db.polls || []).find(x => x.id === pollId)
+    if (!p || !canClosePoll(p)) return
+    const next = { ...db, polls: db.polls.map(x => x.id === pollId ? { ...x, closed: true } : x) }
+    logAct(next, { name: user.name, teamId: user.teamId }, 'menutup voting', 'lock'); persist(next)
+  }
   const pinMsg = m => {
     const next = { ...db, messages: db.messages.map(msg => ({ ...msg, pinned: msg.id === m.id ? !msg.pinned : false })) }
     persist(next)
@@ -122,9 +156,15 @@ export default function Chat() {
     setNewChName(''); setNewChTopic(''); setAddChannelOpen(false)
     setActiveChannelId(ch.id)
   }
+  // C2-F2: hapus kanal hanya admin (dicek DI DALAM fungsi, bukan hanya di
+  // UI) + konfirmasi berisi nama kanal dan jumlah yang ikut hilang.
   const deleteChannel = id => {
+    if (user.role !== 'admin') { alert('Hanya admin tim yang bisa menghapus kanal.'); return }
     const ch = channels.find(c => c.id === id)
     if (!ch) return
+    const nMsg = db.messages.filter(m => m.channelId === id).length
+    const nPoll = (db.polls || []).filter(p => p.channelId === id).length
+    if (!window.confirm(`Hapus kanal #${ch.name}? ${nMsg} pesan dan ${nPoll} voting di dalamnya akan ikut terhapus permanen.`)) return
     const next = { ...db, channels: (db.channels || []).filter(c => c.id !== id), messages: db.messages.filter(m => m.channelId !== id), polls: (db.polls || []).filter(p => p.channelId !== id) }
     persist(next)
     if (activeChannelId === id) setActiveChannelId('ch-umum')
@@ -180,9 +220,11 @@ export default function Chat() {
                       <button onClick={e => { e.stopPropagation(); startEditChannel(ch) }} className="p-1 rounded hover:bg-subtle text-dim hover:text-ink dark:hover:bg-zinc-700 transition">
                         <Pencil className="h-3 w-3" strokeWidth={1.5} />
                       </button>
+                      {user.role === 'admin' && (
                       <button onClick={e => { e.stopPropagation(); deleteChannel(ch.id) }} className="p-1 rounded hover:bg-subtle text-dim hover:text-rose-600 dark:hover:bg-zinc-700 transition">
                         <Trash2 className="h-3 w-3" strokeWidth={1.5} />
                       </button>
+                      )}
                     </div>
                     {editingChId === ch.id && (
                       <div className="mt-1 ml-1 space-y-1.5">
@@ -325,7 +367,7 @@ export default function Chat() {
                                 )
                               })}
                             </div>
-                            {!poll.closed && poll.by === user.name && (
+                            {!poll.closed && canClosePoll(poll) && (
                               <div className="flex justify-end mt-2">
                                 <button onClick={() => closePoll(poll.id)} className="text-[10px] font-medium text-dim hover:text-rose-600 dark:hover:text-rose-400 flex items-center gap-1">
                                   <Lock className="h-3 w-3" strokeWidth={1.5} /> Tutup Voting
@@ -384,7 +426,7 @@ export default function Chat() {
               </button>
               <label title="Kirim file" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-dim hover:border-zinc-400 hover:text-ink cursor-pointer transition dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
                 <FileText className="w-4 h-4" strokeWidth={1.5} />
-                <input id="zk-file" type="file" className="hidden" onChange={e => setFile(e.target.files[0])} />
+                <input id="zk-file" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx" className="hidden" onChange={e => setFile(e.target.files[0])} />
               </label>
               <input value={text} onChange={e => setText(e.target.value)}
                 placeholder={'Tulis pesan di #' + activeChannel.name + '...'}
