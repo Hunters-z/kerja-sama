@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
 import { checkPassword } from '@/lib/crypto.js'
 import { webauthnSupported, verify } from '@/lib/webauthn.js'
-import { supabase, isSupabaseMode, fetchAttendance, recordAttendanceCheckIn, recordAttendanceCheckOut } from '@/lib/supabase.js'
+import { supabase, isSupabaseMode, fetchAttendance, recordAttendanceCheckIn, recordAttendanceCheckOut, checkSupabasePassword } from '@/lib/supabase.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Card } from '@/components/ui/card.jsx'
 
@@ -115,6 +115,15 @@ export default function AttendanceMod() {
     if (!pw) return setErr('Masukkan kata sandi Anda')
     setBusy(true)
     try {
+      if (sbMode) {
+        // Mode Supabase: tidak ada hash kata sandi tersimpan (kredensial
+        // disimpan Supabase Auth) — verifikasi dengan masuk ulang lewat Auth
+        // memakai email akun (login mode Supabase pakai email + kata sandi).
+        if (await checkSupabasePassword(user.email, pw)) return doMark('password')
+        setErr('Kata sandi salah')
+        setBusy(false)
+        return
+      }
       const fresh = loadDB()
       const u = fresh.users.find(x=>x.id===user.id)
       if (!u) { setErr('Akun tidak ditemukan'); setBusy(false); return }

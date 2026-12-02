@@ -10,6 +10,79 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 const SESSION_KEY = 'zona_kerja_session_v1'
 export const isSupabaseMode = () => !!import.meta.env.VITE_SUPABASE_URL && !import.meta.env.VITE_SUPABASE_URL.includes('placeholder')
 
+// ---- Supabase Auth (mode Supabase saja) ----
+// Login/daftar mode Supabase memakai EMAIL BENERAN + kata sandi lewat
+// Supabase Auth. "Confirm email" di dashboard Supabase tetap AKTIF (default):
+// signUp TIDAK langsung memberi sesi — user harus klik link konfirmasi di
+// inbox dulu, baru bisa masuk. Username tetap diminta saat daftar sebagai nama
+// tampilan/identitas tim, dan bisa juga dipakai untuk LOGIN: identifier tanpa
+// '@' dipetakan dulu ke email lewat RPC SECURITY DEFINER
+// lookup_email_by_username (supabase.sql §1.2d), karena RLS memblokir baca
+// anonim tabel users.
+export function isValidEmail(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim())
+}
+const cleanEmail = v => String(v || '').trim().toLowerCase()
+
+// Pemetaan username -> email (mode Supabase saja) lewat fungsi RPC SECURITY
+// DEFINER — baca anonim tabel users diblokir RLS, jadi pemetaan tidak bisa
+// lewat SELECT biasa. Fungsi hanya mengembalikan email (atau NULL bila
+// username tidak ditemukan / RPC gagal, mis. fungsi belum dibuat di database
+// lama — lihat catatan migrasi di README). Mengembalikan string email atau null.
+async function lookupEmailByUsername(username) {
+  const { data, error } = await supabase.rpc('lookup_email_by_username', { p_username: String(username || '').trim() })
+  if (error) return null
+  return typeof data === 'string' ? data : null
+}
+
+// Buat baris users (dan tim bila perlu) dari metadata akun Auth — dipanggil
+// saat login pertama setelah konfirmasi email, karena register() TIDAK menulis
+// baris users: saat signUp belum ada sesi, dan user yang tidak pernah
+// mengonfirmasi email tidak boleh meninggalkan baris yatim di tabel users.
+// Metadata diisi saat signUp: { name, username, teamId }.
+// Baris dibuat lewat RPC SECURITY DEFINER register_member (supabase.sql
+// §1.2e): insert langsung ke users/teams DITOLAK RLS (tidak ada policy
+// tulis), dan hanya RPC yang boleh menegakkan aturan (id = auth.uid(),
+// email dari JWT, tim ada, status/role sesuai aturan). Dipanggil saat login
+// pertama, ketika sesi Auth sudah ada.
+// Mengembalikan { user } atau { error }.
+async function ensureProfileRow(authUser) {
+  const meta = authUser?.user_metadata || {}
+  const name = String(meta.name || '').trim()
+  const username = String(meta.username || '').trim()
+  const email = authUser.email || ''
+  const tidInput = String(meta.teamId || '').trim()
+  if (!name || !username || !email) return { error: 'Akun belum lengkap — daftar ulang atau hubungi admin tim' }
+  const { data, error } = await supabase.rpc('register_member', {
+    p_name: name, p_username: username, p_team_id: tidInput,
+  })
+  if (error) return { error: error.message }
+  if (!data || typeof data !== 'object') return { error: 'Pendaftaran gagal — coba lagi' }
+  if (data.error) {
+    switch (data.error) {
+      case 'username_taken': return { error: 'Username sudah dipakai' }
+      case 'email_taken': return { error: 'Email sudah terdaftar' }
+      case 'not_authenticated': return { error: 'Sesi berakhir — masuk lagi' }
+      case 'invalid_input':
+      case 'invalid_username': return { error: 'Data pendaftaran belum lengkap atau username tidak valid' }
+      default: return { error: 'Pendaftaran gagal — coba lagi' }
+    }
+  }
+  return { user: data }
+}
+
+// ID tim acak dari CSPRNG (bukan Math.random): 'T-' + 8 karakter.
+// Dipakai cabang lokal register() (mode Supabase memakai ID dari RPC
+// register_member yang digenerate server-side).
+function randomTeamId() {
+  const bytes = new Uint8Array(8)
+  crypto.getRandomValues(bytes)
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // tanpa I, O, 0, 1 (mudah dibaca)
+  let s = ''
+  for (const b of bytes) s += alphabet[b % alphabet.length]
+  return 'T-' + s
+}
+
 export async function getCurrentUser() {
   const uid = localStorage.getItem(SESSION_KEY)
   if (!uid) return null
@@ -27,12 +100,20 @@ export async function getCurrentUser() {
     return { id: 'u-admin', team_id: 'T-DEMO', name: 'Admin Demo', username: 'admin', role: 'admin' }
   }
 
+  // Mode Supabase: sesi Auth adalah sumber kebenaran — tanpa sesi Auth yang
+  // sah, auth.uid() = NULL dan RLS memblokir semua baca. Baris users dicari
+  // berdasarkan UID Auth (id baris users = id akun Auth). Anggota yang masih
+  // 'pending' bukan user aktif: kembalikan null agar Guard/Dashboard
+  // memperlakukannya sebagai belum masuk.
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) return null
   // .limit(1) (bukan .single()): PostgREST mengembalikan 406 bila .single()
   // tidak menemukan baris — 406 itu muncul sebagai console error di browser
   // walau aplikasi menanganinya dengan benar. limit(1) mengembalikan [] + 200.
-  const { data, error } = await supabase.from('users').select('*').eq('id', uid).limit(1)
+  const { data, error } = await supabase.from('users').select('*').eq('id', session.user.id).limit(1)
   const row = (data || [])[0]
   if (error || !row) return null
+  if (row.status !== 'active') return null
   return row
 }
 
@@ -53,7 +134,7 @@ function mirrorLocalSession(user) {
   try {
     const db = loadDB()
     const i = db.users.findIndex(x => x.id === user.id)
-    const local = { id: user.id, name: user.name, username: user.username, password: user.password || '', role: user.role, teamId: user.team_id || user.teamId, status: user.status || 'active', credId: user.cred_id || user.credId || null }
+    const local = { id: user.id, name: user.name, username: user.username, email: user.email || '', password: user.password || '', role: user.role, teamId: user.team_id || user.teamId, status: user.status || 'active', credId: user.cred_id || user.credId || null }
     if (i >= 0) db.users[i] = { ...db.users[i], ...local }
     else db.users.push(local)
     if (!db.teams.some(t => t.id === local.teamId)) db.teams.push({ id: local.teamId, name: 'Tim ' + local.teamId, adminId: user.id })
@@ -71,13 +152,29 @@ function clearLocalSession() {
   } catch {}
 }
 
+// Sinkronkan cermin lokal dengan sesi Auth (mode Supabase saja): bila sesi Auth
+// berakhir — kedaluwarsa, atau keluar dari tab lain — bersihkan sesi lokal agar
+// Guard (yang membaca cermin lokal) tidak meloloskan user yang sebenarnya sudah
+// keluar. SIGNED_IN / TOKEN_REFRESHED tidak butuh aksi: pencerminan dilakukan
+// eksplisit oleh setCurrentUser saat login/daftar.
+if (isSupabaseMode()) {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !session)) {
+      try { localStorage.removeItem(SESSION_KEY) } catch {}
+      clearLocalSession()
+    }
+  })
+}
+
 // Password TIDAK PERNAH dibandingkan sebagai plaintext dan TIDAK PERNAH dikirim
 // sebagai plaintext ke Supabase: ambil baris user berdasarkan username, lalu
 // verifikasi hash di sisi klien (kolom `password` menyimpan "sha256:<salt>:<hash>").
-export async function login(username, password) {
+// — komentar ini berlaku untuk MODE LOKAL. Di mode Supabase, kredensial dinilai
+// Supabase Auth (lihat cabang di bawah); kolom users.password NULL untuk akun Auth.
+export async function login(identifier, password) {
   if (!isSupabaseMode()) {
     const db = loadDB()
-    const found = db.users.find(x => x.username.toLowerCase() === username.toLowerCase())
+    const found = db.users.find(x => x.username.toLowerCase() === identifier.toLowerCase())
     if (!found) return { error: 'Username atau password salah (Coba: admin / admin123)' }
     const legacy = !isHashedPassword(found.password)
     if (!(await checkPassword(password, found.password))) return { error: 'Username atau password salah (Coba: admin / admin123)' }
@@ -87,28 +184,54 @@ export async function login(username, password) {
     return { user: found }
   }
 
-  const { data: rows, error } = await supabase.from('users').select('*').ilike('username', username).limit(1)
-  const data = (rows || [])[0]
-  if (error || !data) return { error: 'Username atau password salah' }
-  const legacy = !isHashedPassword(data.password)
-  if (!(await checkPassword(password, data.password))) return { error: 'Username atau password salah' }
-  if (legacy) { // upgrade sekali jalan
-    await supabase.from('users').update({ password: await hashPassword(password) }).eq('id', data.id)
+  // Mode Supabase: login pakai EMAIL atau USERNAME + kata sandi lewat
+  // Supabase Auth (signInWithPassword butuh email). Identifier berisi '@'
+  // diperlakukan sebagai email; bila tidak, petakan dulu ke email lewat RPC
+  // SECURITY DEFINER (RLS memblokir baca anonim tabel users).
+  const rawId = String(identifier || '').trim()
+  let email
+  if (rawId.includes('@')) {
+    email = cleanEmail(rawId)
+    if (!isValidEmail(email)) return { error: 'Masukkan email atau username yang valid' }
+  } else {
+    if (!rawId) return { error: 'Masukkan email atau username yang valid' }
+    email = await lookupEmailByUsername(rawId)
+    if (!email) return { error: 'Username tidak ditemukan' }
   }
-  if (data.status !== 'active') return { error: 'Akun masih menunggu persetujuan admin' }
+  const { data: auth, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) {
+    if (/email not confirmed/i.test(error.message)) return { error: 'Email belum terkonfirmasi — cek inbox email Anda dan klik link konfirmasi, lalu coba masuk lagi' }
+    return { error: 'Email/username atau kata sandi salah' }
+  }
+  if (!auth?.user) return { error: 'Email atau kata sandi salah' }
+  // Baris users dicari berdasarkan UID Auth (id = UID Auth). Bila belum ada
+  // (login pertama setelah konfirmasi email), buat dari metadata Auth.
+  const { data: rows, error: rowErr } = await supabase.from('users').select('*').eq('id', auth.user.id).limit(1)
+  if (rowErr) return { error: rowErr.message }
+  let data = (rows || [])[0]
+  if (!data) {
+    const done = await ensureProfileRow(auth.user)
+    if (done.error) return { error: done.error }
+    data = done.user
+  }
+  if (data.status !== 'active') {
+    // Jangan sisakan sesi Auth untuk akun yang belum disetujui admin.
+    try { await supabase.auth.signOut() } catch {}
+    return { error: 'Akun masih menunggu persetujuan admin' }
+  }
   await setCurrentUser(data)
   return { user: data }
 }
 
-export async function register({ name, username, password, teamId }) {
-  const hashed = await hashPassword(password)
+export async function register({ name, username, email, password, teamId }) {
   if (!isSupabaseMode()) {
+    const hashed = await hashPassword(password)
     const db = loadDB()
     if (db.users.find(x => x.username.toLowerCase() === username.toLowerCase())) {
       return { error: 'Username sudah dipakai' }
     }
     const teamExists = teamId && db.teams.some(t => t.id === teamId)
-    const tid = teamExists ? teamId : ('T-' + Math.random().toString(36).slice(2, 7).toUpperCase())
+    const tid = teamExists ? teamId : randomTeamId()
     const uid = 'u' + Date.now()
     const newUser = {
       id: uid, team_id: tid, teamId: tid, name, username, password: hashed,
@@ -121,33 +244,77 @@ export async function register({ name, username, password, teamId }) {
     return { user: newUser, pending: newUser.status === 'pending' }
   }
 
-  const teamRows = (await supabase.from('teams').select('id').eq('id', teamId).limit(1)).data
-  const teamExists = !!teamId && Array.isArray(teamRows) && teamRows.length > 0
-  const tid = teamExists ? teamId : ('T-' + Math.random().toString(36).slice(2, 7).toUpperCase())
-  if (!teamExists) {
-    const { error: teamErr } = await supabase.from('teams').insert([{ id: tid, name: 'Tim ' + username }])
-    if (teamErr) return { error: teamErr.message }
+  // Mode Supabase: signUp dengan EMAIL BENERAN. "Confirm email" tetap AKTIF
+  // (default Supabase), jadi signUp TIDAK memberi sesi — user harus klik link
+  // konfirmasi di inbox dulu, baru bisa masuk. Baris users TIDAK ditulis di
+  // sini (lihat ensureProfileRow) dan TIDAK auto-login: kembalikan penanda
+  // confirmEmail agar Login.jsx menampilkan pesan "cek inbox". Data pendaftaran
+  // disimpan sebagai metadata akun Auth untuk dipakai saat login pertama.
+  if (!password || password.length < 6) return { error: 'Kata sandi minimal 6 karakter (syarat Supabase Auth)' }
+  const clean = cleanEmail(email)
+  if (!isValidEmail(clean)) return { error: 'Masukkan alamat email yang valid' }
+  if (!username || !String(username).trim()) return { error: 'Username wajib diisi' }
+  // Username ber-'@' tidak bisa dipakai login lewat username (identifier
+  // ber-'@' selalu diperlakukan sebagai email) — tolak sejak daftar.
+  if (String(username).includes('@')) return { error: 'Username tidak boleh mengandung @' }
+  // Cek username sudah dipakai lewat RPC yang sama seperti login (baca anonim
+  // tabel users diblokir RLS). Masih ada race bila dua orang daftar bersamaan
+  // dengan username sama — backstop-nya unique constraint users.username yang
+  // ditangani ensureProfileRow (23505) saat login pertama. Bila RPC gagal
+  // (mis. fungsi belum dibuat di database lama), cek ini dilewati begitu saja
+  // dan duplikat tetap tertangkap oleh backstop 23505.
+  if (await lookupEmailByUsername(String(username).trim())) return { error: 'Username sudah dipakai' }
+  const { data: auth, error: signUpErr } = await supabase.auth.signUp({
+    email: clean,
+    password,
+    options: { data: { name: String(name || '').trim(), username: String(username).trim(), teamId: String(teamId || '').trim() } },
+  })
+  if (signUpErr) {
+    if (/already registered|already exists/i.test(signUpErr.message)) return { error: 'Email sudah terdaftar — cek inbox untuk link konfirmasi, atau masuk dengan email + kata sandi' }
+    return { error: signUpErr.message }
   }
-  const newUserId = 'u' + Date.now()
-  const { data: newUser, error } = await supabase.from('users').insert([{
-    id: newUserId, team_id: tid, name, username, password: hashed,
-    role: teamExists ? 'member' : 'admin', status: teamExists ? 'pending' : 'active',
-  }]).select().single()
-  if (error) return { error: error.message }
-  if (newUser.status === 'active') await setCurrentUser(newUser)
-  return { user: newUser, pending: newUser.status === 'pending' }
+  if (!auth?.user?.id) return { error: 'Pendaftaran gagal — coba lagi' }
+  if (auth.session) {
+    // Confirm email ternyata nonaktif di project ini — sesi langsung ada.
+    // Lengkapi profil sekarang (baris users + tim bila perlu).
+    const done = await ensureProfileRow(auth.user)
+    if (done.error) return { error: done.error }
+    if (done.user.status === 'active') await setCurrentUser(done.user)
+    return { user: done.user, pending: done.user.status !== 'active' }
+  }
+  return { confirmEmail: true }
 }
 
 export async function logout() {
+  // Mode Supabase: cabut juga sesi Auth — tanpa ini, sesi Auth tersimpan di
+  // browser dan getSession() akan memulihkannya walau sesi lokal sudah dihapus.
+  if (isSupabaseMode()) {
+    try { await supabase.auth.signOut() } catch {}
+  }
   localStorage.removeItem(SESSION_KEY)
   clearLocalSession()
 }
 
+// Verifikasi ulang kata sandi lewat Supabase Auth (dipakai verifikasi absen):
+// tidak ada hash kata sandi tersimpan untuk akun Auth, jadi identitas dinilai
+// dengan masuk ulang memakai kredensial yang sama. Mengembalikan true bila
+// kata sandi benar (sesi diperbarui untuk user yang sama).
+export async function checkSupabasePassword(email, password) {
+  const clean = cleanEmail(email)
+  if (!clean) return false
+  const { data, error } = await supabase.auth.signInWithPassword({ email: clean, password })
+  return !error && !!data?.user
+}
+
 // Simpan credId WebAuthn ke kolom users.cred_id (mode Supabase saja).
 // Mode lokal sudah menyimpannya di localStorage lewat Team/Login.
+// Penulisan lewat RPC set_own_cred_id (§1.2e): hanya baris sendiri
+// (id = auth.uid()) dan hanya kolom cred_id — update langsung ke users
+// ditolak RLS (tidak ada policy update). userId dipertahankan di signature
+// agar pemanggil tidak berubah; RPC memakai UID dari sesi.
 export async function saveCredId(userId, credId) {
   if (!isSupabaseMode()) return
-  await supabase.from('users').update({ cred_id: credId }).eq('id', userId)
+  await supabase.rpc('set_own_cred_id', { p_cred_id: credId })
 }
 
 // ---- Attendance online (tabel attendance) ----
@@ -195,19 +362,16 @@ export async function seedDemoData(teamId) {
   const { count } = await supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('team_id', teamId)
   if ((count || 0) > 0) return { seeded: false, reason: 'data sudah ada' }
 
-  await supabase.from('teams').upsert([{ id: teamId, name: 'Tim Demo' }], { onConflict: 'id' })
-  const { data: existingUsers } = await supabase.from('users').select('id').eq('team_id', teamId)
-  if (!existingUsers || existingUsers.length === 0) {
-    await supabase.from('users').upsert([
-      { id: 'u1', team_id: teamId, username: 'admin', name: 'Admin Lapangan', password: await hashPassword('admin123'), role: 'admin', status: 'active' },
-      { id: 'u2', team_id: teamId, username: 'budi', name: 'Budi Lapangan', password: await hashPassword('budi123'), role: 'member', status: 'active' },
-    ], { onConflict: 'id' })
-  }
+  // TIDAK ADA user demo: akun demo u1/u2 (admin/budi) tidak punya akun Auth
+  // sehingga tidak bisa login; akun demo hanya ada di mode lokal (localStorage).
+  // (Upsert teams yang dulu ada di sini DIHAPUS: tim sudah ada saat seed
+  // jalan, dan insert langsung ke teams ditolak RLS — tulis teams hanya
+  // lewat RPC register_member.)
   const today = new Date().toISOString().slice(0, 10)
   const plus = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
   await supabase.from('projects').upsert([
     { id: 'p1', team_id: teamId, name: 'Proyek Demo', description: 'Contoh proyek untuk melacak progres pekerjaan tim.', deadline: plus(14) },
-    { id: 'p2', team_id: teamId, name: 'Operasional', description: 'Pekerjaan rutin & koordinasi harian tim.', deadline: '' },
+    { id: 'p2', team_id: teamId, name: 'Operasional', description: 'Pekerjaan rutin & koordinasi harian tim.', deadline: null },
   ], { onConflict: 'id' })
   await supabase.from('tasks').upsert([
     { id: 't1', team_id: teamId, title: 'Survey lokasi proyek Cibinong', assignee: 'u2', status: 'On Progress', priority: 'Tinggi', project: 'Operasional', pinned: false, deadline: plus(1), note: '', subtasks: [] },
@@ -215,7 +379,7 @@ export async function seedDemoData(teamId) {
     { id: 't3', team_id: teamId, title: 'Sinkronisasi data sensor', assignee: 'u1', status: 'Done', priority: 'Rendah', project: 'Proyek Demo', pinned: false, deadline: plus(-1), note: '', subtasks: [] },
   ], { onConflict: 'id' })
   await supabase.from('docs').upsert([
-    { id: 'd1', team_id: teamId, title: 'Catatan Rapat Kick-off', category: 'Rapat & Koordinasi', pic: 'Admin Lapangan', updated_at: 'Baru saja',
+    { id: 'd1', team_id: teamId, title: 'Catatan Rapat Kick-off', category: 'Rapat & Koordinasi', pic: 'Admin Lapangan',
       blocks: [
         { id: 'b1', type: 'h1', content: 'Agenda & Peserta Rapat' },
         { id: 'b2', type: 'paragraph', content: 'Konteks singkat dan tujuan utama pertemuan.' },

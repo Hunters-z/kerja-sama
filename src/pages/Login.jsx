@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loadDB, saveDB, login as dbLogin, register as dbRegister } from '@/lib/db.js'
-import { setCurrentUser, login as sbLogin, register as sbRegister, isSupabaseMode, saveCredId, supabase } from '@/lib/supabase'
+import { setCurrentUser, login as sbLogin, register as sbRegister, isSupabaseMode, saveCredId, getCurrentUser } from '@/lib/supabase'
 import { webauthnSupported, enroll, verify } from '@/lib/webauthn.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -10,21 +10,24 @@ import { Badge } from '@/components/ui/badge.jsx'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs.jsx'
 
 export default function Login() {
-  const [form, setForm] = useState({username:'', password:'', name:'', teamId:''})
+  const [form, setForm] = useState({username:'', email:'', password:'', name:'', teamId:'', identifier:''})
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [fpMsg, setFpMsg] = useState('')
   const nav = useNavigate()
   const go = () => nav('/')
-  // Mode Supabase (URL asli terpasang) -> autentikasi lewat Supabase;
-  // tanpa URL -> mode lokal (localStorage).
-  const login = isSupabaseMode() ? sbLogin : dbLogin
-  const register = isSupabaseMode() ? sbRegister : dbRegister
+  // Mode Supabase (URL asli terpasang) -> autentikasi lewat Supabase Auth
+  // (login pakai EMAIL atau USERNAME + kata sandi; username dipetakan ke email
+  // lewat RPC SECURITY DEFINER); tanpa URL -> mode lokal
+  // (localStorage, login pakai username + kata sandi).
+  const sbMode = isSupabaseMode()
+  const login = sbMode ? sbLogin : dbLogin
+  const register = sbMode ? sbRegister : dbRegister
 
   const doLogin = async e => {
     e.preventDefault()
     setErr(''); setInfo('')
-    const r = await login(form.username, form.password)
+    const r = await login(sbMode ? form.identifier : form.username, form.password)
     if (r.error) return setErr(r.error)
     await setCurrentUser(r.user)
     go()
@@ -32,9 +35,14 @@ export default function Login() {
   const doRegister = async e => {
     e.preventDefault()
     setErr(''); setInfo('')
-    if (!form.name || !form.username || !form.password) return setErr('Lengkapi semua kolom')
+    if (!form.name || !form.username || !form.password || (sbMode && !form.email)) return setErr('Lengkapi semua kolom')
     const r = await register(form)
     if (r.error) return setErr(r.error)
+    if (r.confirmEmail) {
+      // Mode Supabase, Confirm email aktif: akun Auth dibuat tapi belum bisa
+      // dipakai sebelum link konfirmasi di inbox diklik. TIDAK auto-login.
+      return setInfo('Pendaftaran berhasil. Cek inbox email Anda dan klik link konfirmasi, lalu masuk dengan email atau username + kata sandi.')
+    }
     if (r.pending) {
       // Gabung tim yang sudah ada: akun menunggu persetujuan admin tim.
       return setInfo('Pendaftaran berhasil. Akun Anda menunggu persetujuan admin tim — silakan masuk lagi setelah disetujui.')
@@ -46,16 +54,21 @@ export default function Login() {
     setFpMsg(''); setErr(''); setInfo('')
     try {
       if (isSupabaseMode()) {
-        // Tanpa tahu siapa yang di depan layar: minta kredensial resident key,
-        // lalu cocokkan id yang disajikan dengan kolom users.cred_id.
-        const presented = await verify([])
+        // Tanpa sesi Auth, RLS memblokir pencarian users lewat cred_id — jadi
+        // cocokkan fingerprint dengan cermin lokal, lalu pulihkan sesi Auth
+        // yang tersimpan (bila masih berlaku). Fingerprint di sini membuka
+        // kunci sesi yang sudah ada, bukan membuat sesi baru.
+        const db = loadDB()
+        const ids = db.users.filter(x=>x.credId).map(x=>x.credId)
+        if (!ids.length) return setErr('Belum ada fingerprint terdaftar di perangkat ini')
+        const presented = await verify(ids)
         if (!presented) return setErr('Fingerprint tidak dikenali di perangkat ini')
-        // .limit(1) (bukan .single()): 0 baris pada .single() = 406 + console error.
-        const { data: rows, error } = await supabase.from('users').select('*').eq('cred_id', presented).limit(1)
-        const data = (rows || [])[0]
-        if (error || !data) return setErr('Fingerprint tidak dikenali di perangkat ini')
-        if (data.status !== 'active') return setErr('Akun masih menunggu persetujuan admin')
-        await setCurrentUser(data)
+        const local = db.users.find(x=>x.credId === presented)
+        if (!local) return setErr('Fingerprint tidak dikenali di perangkat ini')
+        if (local.status !== 'active') return setErr('Akun masih menunggu persetujuan admin')
+        const authUser = await getCurrentUser()
+        if (!authUser || authUser.id !== local.id) return setErr('Sesi sudah berakhir — masuk dengan kata sandi')
+        await setCurrentUser(authUser)
         return go()
       }
       const db = loadDB()
@@ -113,7 +126,11 @@ export default function Login() {
             {info && <div className="mb-4 text-[13px] font-bold text-emerald-700 bg-emerald-50 p-3 rounded-xl">{info}</div>}
             <TabsContent value="login">
               <form onSubmit={doLogin} className="space-y-3">
-                <Field label="Username" value={form.username} onChange={v=>setForm({...form,username:v})}/>
+                {sbMode ? (
+                  <Field label="Email atau Username" value={form.identifier} onChange={v=>setForm({...form,identifier:v})}/>
+                ) : (
+                  <Field label="Username" value={form.username} onChange={v=>setForm({...form,username:v})}/>
+                )}
                 <Field label="Password" type="password" value={form.password} onChange={v=>setForm({...form,password:v})}/>
                 <Button type="submit" className="w-full h-12">Masuk →</Button>
               </form>
@@ -122,6 +139,7 @@ export default function Login() {
               <form onSubmit={doRegister} className="space-y-3">
                 <Field label="Nama lengkap" value={form.name} onChange={v=>setForm({...form,name:v})}/>
                 <Field label="Username" value={form.username} onChange={v=>setForm({...form,username:v})}/>
+                {sbMode && <Field label="Email (beneran, untuk konfirmasi)" type="email" value={form.email} onChange={v=>setForm({...form,email:v})}/>}
                 <Field label="Password" type="password" value={form.password} onChange={v=>setForm({...form,password:v})}/>
                 <Field label="ID Tim (kosongkan = buat tim baru)" value={form.teamId} onChange={v=>setForm({...form,teamId:v})}/>
                 <Button type="submit" className="w-full h-12">Daftar →</Button>
@@ -134,9 +152,15 @@ export default function Login() {
             <button onClick={fpEnroll} className="text-blue w-full mt-2 text-[12px] text-inksoft hover:text-zinc-800 font-semibold py-1">Daftarkan fingerprint di perangkat ini</button>
             {fpMsg && <p className="text-[12px] text-center mt-2 font-semibold text-zinc-dark">{fpMsg}</p>}
           </>}
-          <div className="mt-6 card p-3.5 text-[12px] text-inksoft">
-            Mode demo — akun tersedia: <b className="text-ink">admin / admin123</b> (admin) · <b className="text-ink">budi / budi123</b> (anggota)
-          </div>
+          {isSupabaseMode() ? (
+            <div className="mt-6 card p-3.5 text-[12px] text-inksoft">
+              Mode Supabase — masuk pakai <b className="text-ink">email atau username + kata sandi</b>. Belum punya akun? Daftar dulu di tab <b className="text-ink">Daftar</b> (butuh email beneran untuk konfirmasi). Akun demo hanya tersedia di mode lokal.
+            </div>
+          ) : (
+            <div className="mt-6 card p-3.5 text-[12px] text-inksoft">
+              Mode demo — akun tersedia: <b className="text-ink">admin / admin123</b> (admin) · <b className="text-ink">budi / budi123</b> (anggota)
+            </div>
+          )}
           <p className="text-center text-[11px] text-inksoft mt-5">v1.0.0 · dibuat ulang dengan React</p>
         </div>
       </div>

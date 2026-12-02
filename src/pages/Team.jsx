@@ -32,16 +32,30 @@ export default function Team() {
   const team = sbMode ? sbTeam : db.teams.find(t=>t.id===user.teamId)
   const members = sbMode ? (sbMembers || []) : db.users.filter(u=>u.teamId===user.teamId)
   const refresh = next => { saveDB(next); setDb({...next}) }
+  // Persetujuan/penolakan anggota (mode Supabase) lewat RPC admin (§1.2e):
+  // update/delete langsung ke users ditolak RLS (tidak ada policy tulis) —
+  // RPC memeriksa pemanggil adalah admin AKTIF dari tim yang sama. Bila RPC
+  // gagal (mis. bukan admin), tampilkan pesan dan JANGAN ubah state optimistis.
   const approve = async id => {
     if (sbMode) {
-      await supabase.from('users').update({ status: 'active' }).eq('id', id)
+      const { data, error } = await supabase.rpc('admin_update_member', { p_member_id: id, p_status: 'active', p_role: null })
+      if (error || data?.error) {
+        setMsg('Gagal menyetujui: ' + (data?.error === 'not_admin' ? 'Anda bukan admin tim ini' : (error?.message || 'coba lagi')))
+        setTimeout(()=>setMsg(''),4000)
+        return
+      }
       setSbMembers(ms => (ms || []).map(u => u.id === id ? { ...u, status: 'active' } : u))
     }
     refresh({...db, users:db.users.map(u=>u.id===id?{...u,status:'active'}:u)})
   }
   const reject = async id => {
     if (sbMode) {
-      await supabase.from('users').delete().eq('id', id)
+      const { data, error } = await supabase.rpc('admin_remove_member', { p_member_id: id })
+      if (error || data?.error) {
+        setMsg('Gagal menolak: ' + (data?.error === 'not_admin' ? 'Anda bukan admin tim ini' : (error?.message || 'coba lagi')))
+        setTimeout(()=>setMsg(''),4000)
+        return
+      }
       setSbMembers(ms => (ms || []).filter(u => u.id !== id))
     }
     refresh({...db, users:db.users.filter(u=>u.id!==id)})
