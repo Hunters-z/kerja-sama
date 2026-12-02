@@ -83,11 +83,15 @@ export default function Chat() {
 
   const channels = db.channels?.filter(c => c.teamId === user.teamId) || []
   const activeChannel = channels.find(c => c.id === activeChannelId) || { id: 'ch-umum', name: 'umum', topic: 'Kanal umum', type: 'channel' }
-  const teamMsgs = db.messages.filter(m => m.channelId === activeChannelId)
-  const teamPolls = db.polls.filter(p => p.channelId === activeChannelId)
+  // KS3-IDOR-3: pesan & voting difilter tim JUGA kanal — id kanal
+  // (ch-umum) dipakai bersama antar tim, jadi filter kanal saja
+  // membocorkan pesan tim lain. teamId sudah dicap saat kirim/buat.
+  const teamMsgs = db.messages.filter(m => m.channelId === activeChannelId && m.teamId === user.teamId)
+  const teamPolls = db.polls.filter(p => p.channelId === activeChannelId && p.teamId === user.teamId)
 
   useEffect(() => {
-    const marked = { ...db, messages: db.messages.map(m => m.channelId === activeChannelId ? { ...m, readBy: [...new Set([...(m.readBy || []), user.id])] } : m) }
+    // KS3-IDOR-3: tandai terbaca hanya pesan tim sendiri.
+    const marked = { ...db, messages: db.messages.map(m => m.channelId === activeChannelId && m.teamId === user.teamId ? { ...m, readBy: [...new Set([...(m.readBy || []), user.id])] } : m) }
     saveDB(marked)
     const t = setInterval(refresh, 3000)
     return () => clearInterval(t)
@@ -138,7 +142,7 @@ export default function Chat() {
     setPinned(pinned?.id === m.id ? null : m)
   }
   const toTask = m => {
-    const t = { id: 't' + Date.now(), teamId: user.teamId, title: m.text.slice(0, 80) || ('Lampiran dari ' + m.name), assignee: user.id, status: 'To Do', priority: 'Sedang', project: 'Operasional', pinned: true, deadline: new Date().toISOString().slice(0, 10), note: 'Dibuat dari pesan diskusi #' + activeChannel.name + ': ' + m.text, subtasks: [] }
+    const t = { id: 't' + Date.now(), teamId: user.teamId, createdBy: user.id, title: m.text.slice(0, 80) || ('Lampiran dari ' + m.name), assignee: user.id, status: 'To Do', priority: 'Sedang', project: 'Operasional', pinned: true, deadline: new Date().toISOString().slice(0, 10), note: 'Dibuat dari pesan diskusi #' + activeChannel.name + ': ' + m.text, subtasks: [] }
     const next = { ...db, tasks: [t, ...db.tasks] }
     logAct(next, { name: user.name, teamId: user.teamId }, 'mengubah pesan diskusi menjadi pengingat pekerjaan', 'bell-plus')
     persist(next); alert('✓ Berhasil dijadikan pengingat pekerjaan')
@@ -162,16 +166,26 @@ export default function Chat() {
     if (user.role !== 'admin') { alert('Hanya admin tim yang bisa menghapus kanal.'); return }
     const ch = channels.find(c => c.id === id)
     if (!ch) return
-    const nMsg = db.messages.filter(m => m.channelId === id).length
-    const nPoll = (db.polls || []).filter(p => p.channelId === id).length
+    // KS3-IDOR-3: hitung & hapus hanya pesan/voting tim sendiri — id kanal
+    // (ch-umum) dipakai bersama antar tim, hapus berdasar kanal saja akan
+    // ikut menghapus pesan tim lain.
+    const nMsg = db.messages.filter(m => m.channelId === id && m.teamId === user.teamId).length
+    const nPoll = (db.polls || []).filter(p => p.channelId === id && p.teamId === user.teamId).length
     if (!window.confirm(`Hapus kanal #${ch.name}? ${nMsg} pesan dan ${nPoll} voting di dalamnya akan ikut terhapus permanen.`)) return
-    const next = { ...db, channels: (db.channels || []).filter(c => c.id !== id), messages: db.messages.filter(m => m.channelId !== id), polls: (db.polls || []).filter(p => p.channelId !== id) }
+    // KS4-CH-2: hapus baris kanal hanya milik tim sendiri — id kanal
+    // (ch-umum) dipakai bersama antar tim; filter id saja menghapus
+    // baris kanal tim lain (baris dibuat ulang otomatis saat tim itu
+    // membuka Chat).
+    const next = { ...db, channels: (db.channels || []).filter(c => !(c.id === id && c.teamId === user.teamId)), messages: db.messages.filter(m => !(m.channelId === id && m.teamId === user.teamId)), polls: (db.polls || []).filter(p => !(p.channelId === id && p.teamId === user.teamId)) }
     persist(next)
     if (activeChannelId === id) setActiveChannelId('ch-umum')
   }
   const startEditChannel = ch => { setEditingChId(ch.id); setEditChName(ch.name); setEditChTopic(ch.topic || '') }
   const saveEditChannel = () => {
-    const next = { ...db, channels: (db.channels || []).map(c => c.id === editingChId ? { ...c, name: editChName.trim() || c.name, topic: editChTopic.trim() } : c) }
+    // KS4-CH-1: rename hanya baris kanal tim sendiri — id kanal (ch-umum)
+    // dipakai bersama antar tim, rename berdasar id saja ikut mengubah
+    // nama kanal tim lain.
+    const next = { ...db, channels: (db.channels || []).map(c => c.id === editingChId && c.teamId === user.teamId ? { ...c, name: editChName.trim() || c.name, topic: editChTopic.trim() } : c) }
     persist(next)
     setEditingChId(null)
   }

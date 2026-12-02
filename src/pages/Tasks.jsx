@@ -46,15 +46,33 @@ export default function Tasks() {
     { key:'unscheduled', label:'Tanpa Tenggat / Selesai', dot:'bg-zinc-400', items:filtered.filter(t=>!t.deadline || t.status==='Done') },
   ]
 
+  // KS3-IDOR-2b/2c: hanya pembuat tugas atau admin tim yang boleh
+  // mengubah/menghapus tugas — dicek DI DALAM fungsi, bukan hanya di UI.
+  // Tugas lama tanpa createdBy (seed/demo) tetap bisa diubah siapa pun
+  // (fallback) sampai migrasi di db.js mengisi createdBy dari assignee.
+  const canModify = t => !t || user.role === 'admin' || t.createdBy === user.id || !t.createdBy
+  const denyModify = () => alert('Hanya pembuat tugas atau admin tim yang bisa mengubah/menghapus tugas ini.')
+
   const setStatus = (id, status) => {
+    const t = db.tasks.find(x => x.id === id)
+    if (!t || !canModify(t)) { if (t) denyModify(); return }
     const next = { ...db, tasks: db.tasks.map(t=>t.id===id?{...t,status}:t) }
     logAct(next, user_, 'mengubah status tugas menjadi ' + (statusLabel[status]||status), 'refresh-cw')
     persist(next)
   }
-  const del = id => { const next={...db, tasks:db.tasks.filter(t=>t.id!==id)}; logAct(next,user_,'menghapus sebuah tugas','trash-2'); persist(next) }
-  const togglePin = t => { const next={...db,tasks:db.tasks.map(x=>x.id===t.id?{...x,pinned:!x.pinned}:x)}; persist(next); if (selected?.id===t.id) setSelected({...t,pinned:!t.pinned}) }
+  const del = id => {
+    const t = db.tasks.find(x => x.id === id)
+    if (!t || !canModify(t)) { if (t) denyModify(); return }
+    if (!window.confirm('Hapus tugas "' + t.title + '"? Tugas yang dihapus tidak bisa dikembalikan.')) return
+    const next={...db, tasks:db.tasks.filter(t=>t.id!==id)}; logAct(next,user_,'menghapus sebuah tugas','trash-2'); persist(next)
+  }
+  const togglePin = t => {
+    if (!canModify(t)) { denyModify(); return }
+    const next={...db,tasks:db.tasks.map(x=>x.id===t.id?{...x,pinned:!x.pinned}:x)}; persist(next); if (selected?.id===t.id) setSelected({...t,pinned:!t.pinned})
+  }
 
   const updateSelected = patch => {
+    if (!selected || !canModify(selected)) { if (selected) denyModify(); return }
     const next = { ...db, tasks: db.tasks.map(t=>t.id===selected.id ? {...t,...patch} : t) }
     persist(next); setSelected({...selected,...patch})
   }
@@ -69,7 +87,7 @@ export default function Tasks() {
   const addTask = e => {
     e.preventDefault()
     if (!form.title.trim()) return
-    const t = { id:'t'+Date.now(), teamId:user.teamId, title:form.title.trim(), assignee: form.assignee==='saya'?user.id:form.assignee,
+    const t = { id:'t'+Date.now(), teamId:user.teamId, createdBy:user.id, title:form.title.trim(), assignee: form.assignee==='saya'?user.id:form.assignee,
       status:form.status, priority:form.priority, project:form.project, pinned:form.deadline===today,
       deadline:form.deadline, note:'', subtasks:[] }
     const next = {...db, tasks:[t, ...db.tasks]}
@@ -78,7 +96,8 @@ export default function Tasks() {
     setSp({})
   }
 
-  const snooze = t => { const d = new Date(Date.now()+864e5).toISOString().slice(0,10)
+  const snooze = t => { if (!canModify(t)) { denyModify(); return }
+    const d = new Date(Date.now()+864e5).toISOString().slice(0,10)
     const next={...db,tasks:db.tasks.map(x=>x.id===t.id?{...x,deadline:d}:x)}; logAct(next,user_,'menunda tenggat tugas ke besok','clock'); persist(next) }
 
   const rowCls = 'flex items-center justify-between gap-3 px-4 py-3 hover:bg-canvas dark:hover:bg-zinc-800/40 cursor-pointer transition'

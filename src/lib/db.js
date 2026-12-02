@@ -59,6 +59,10 @@ export function loadDB() {
       if (!t.priority) t.priority = 'Sedang'
       if (!t.project) t.project = 'Operasional'
       if (t.pinned === undefined) t.pinned = false
+      // KS3-IDOR-2b/2c: tugas lama tanpa createdBy — isi dari assignee
+      // (PIC) agar penjaga pembuat-atau-admin di Tasks.jsx tidak
+      // mengunci tugas seed/demo yang sudah ada.
+      if (!t.createdBy) t.createdBy = t.assignee || null
     }
     // migrasi: dokumen lama tanpa blocks (mis. dari Quick Note) — ubah `content`
     // menjadi satu blok paragraf agar halaman Dokumen tidak crash

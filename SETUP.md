@@ -81,6 +81,28 @@ create unique index if not exists users_username_lower_idx on users (lower(usern
 --       A2-F3, dan ID tim 12 hex A2-F5).
 ```
 
+```sql
+-- 6. Migrasi KS-3 (2026-12-02, perbaikan audit KS-3 — jalankan SETELAH blok
+--    1-5; cukup blok ini saja bila database sudah di migrasi KS-1):
+--    a. Default server-side in_at + ikat delete attendance/messages ke
+--       user_id (KS2-A3-F1b/F1c — policy dibuat ulang dari supabase.sql
+--       terbaru; in_at lama yang sudah terisi TIDAK diubah):
+--       alter table attendance alter column in_at
+--         set default ((extract(epoch from now()) * 1000)::bigint);
+--       drop policy if exists "attendance delete" on attendance;
+--       create policy "attendance delete" on attendance for delete using
+--         (exists (select 1 from users u4 where u4.id = auth.uid()
+--           and u4.status = 'active' and u4.team_id = attendance.team_id)
+--          and attendance.user_id = auth.uid()::text);
+--       drop policy if exists "messages delete" on messages;
+--       create policy "messages delete" on messages for delete using
+--         (exists (select 1 from users u8 where u8.id = auth.uid()
+--           and u8.status = 'active' and u8.team_id = messages.team_id)
+--          and messages.user_id = auth.uid()::text);
+--    b. Tidak ada perubahan skema untuk Chat/Tasks (KS3-IDOR-3/2b/2c):
+--       perbaikan filter tim + createdBy hanya di kode aplikasi lokal.
+```
+
 ## 2. Setup Environment Variables
 1. Copy file `.env.example` menjadi `.env`:
    ```bash

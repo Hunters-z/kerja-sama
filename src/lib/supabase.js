@@ -284,7 +284,10 @@ export async function register({ name, username, email, password, teamId }) {
     // Confirm email ternyata nonaktif di project ini — sesi langsung ada.
     // Lengkapi profil sekarang (baris users + tim bila perlu).
     const done = await ensureProfileRow(auth.user)
-    if (done.error) return { error: done.error }
+    // KS2-B1-F2b: pembuatan profil gagal -> jangan sisakan sesi Auth hidup,
+    // meniru login() (dan cabang pending di bawah): invarian "sesi =
+    // pengguna terdaftar" berlaku di kedua jalur.
+    if (done.error) { try { await supabase.auth.signOut() } catch {} return { error: done.error } }
     // B1-F2 (KS-1): profil hasil register tidak aktif (pending) -> sign-out,
     // meniru login(): invarian "pending = signed out" berlaku di kedua jalur.
     if (done.user.status === 'active') await setCurrentUser(done.user)
@@ -363,8 +366,12 @@ export async function fetchAttendance(teamId) {
 
 export async function recordAttendanceCheckIn({ id, teamId, userId, method }) {
   if (!isSupabaseMode()) return null
+  // KS2-A3-F1c: in_at TIDAK dikirim dari klien — kolom memakai default
+  // server-side ((extract(epoch from now()) * 1000)::bigint, supabase.sql),
+  // jadi unique index satu-absen-per-hari tidak lagi bergantung pada nilai
+  // yang dikirim klien. .select() mengembalikan in_at hasil server.
   const row = { id: id || ('a' + Date.now()), team_id: teamId, user_id: userId,
-                in_at: Date.now(), out_at: null, method_in: method, method_out: null }
+                out_at: null, method_in: method, method_out: null }
   const { data, error } = await supabase.from('attendance').insert([row]).select()
   if (error) return { error: error.message }
   return { row: attendanceRowToLocal((data || [])[0] || row) }

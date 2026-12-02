@@ -92,7 +92,7 @@ create table attendance (
   id text primary key default ('a' || gen_random_uuid()::text), -- default server-side: insert langsung (API) tanpa id tetap dapat id
   team_id text references teams(id),
   user_id text,
-  in_at bigint, -- epoch ms saat absen masuk (`in` tidak bisa jadi nama kolom: kata kunci SQL)
+  in_at bigint default ((extract(epoch from now()) * 1000)::bigint), -- epoch ms saat absen masuk, DIISI SERVER (KS2-A3-F1c, KS-3): klien tidak lagi mengirim in_at — unique index satu-absen-per-hari tidak boleh bergantung pada nilai dari klien (`in` tidak bisa jadi nama kolom: kata kunci SQL)
   out_at bigint, -- epoch ms saat absen pulang, null bila belum pulang
   -- B2-F2 (KS-1): method HANYA boleh 'fingerprint' | 'password' (NULL = record
   -- lama). Ini membatasi nilai, BUKAN membuktikan biometrik: nilai tetap
@@ -105,6 +105,9 @@ create table attendance (
 -- (in_at/86400000 = nomor hari UTC dari epoch-ms; pembagian bilangan bulat
 -- itu IMMUTABLE sehingga bisa dipakai di index). Batas hari WIB bisa bergeser
 -- ±7 jam dari batas ini; aplikasi juga menegakkan satu-per-hari lokal.
+-- KS2-A3-F1c (KS-3): in_at kini default server-side (lihat definisi kolom di
+-- atas) dan recordAttendanceCheckIn tidak lagi mengirim in_at — index ini
+-- tidak lagi bergantung pada nilai yang dikirim klien.
 create unique index attendance_user_day_idx on attendance (user_id, (in_at / 86400000));
 
 -- 1.2 RLS (Row Level Security) - Semua data per team, user hanya lihat data timnya sendiri
@@ -170,7 +173,7 @@ create policy "snippets delete" on snippets for delete using (exists (select 1 f
 
 create policy "messages insert" on messages for insert with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
 create policy "messages update" on messages for update using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text) with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
-create policy "messages delete" on messages for delete using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id));
+create policy "messages delete" on messages for delete using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
 
 create policy "polls insert" on polls for insert with check (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
 create policy "polls update" on polls for update using (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id)) with check (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
@@ -185,10 +188,13 @@ create policy "activity delete" on activity for delete using (exists (select 1 f
 -- user_id baris HARUS = auth.uid() pemanggil, jadi anggota aktif tidak bisa
 -- absen masuk atas nama anggota lain atau menutup baris absen orang lain.
 -- (B2-F3: ikatan yang sama diterapkan ke policy messages insert/update.)
+-- KS2-A3-F1b (KS-3): policy delete attendance juga diikat user_id (sebelumnya
+-- hanya keanggotaan tim) — anggota tidak bisa menghapus absen orang lain.
+-- Celah yang sama di "messages delete" ikut ditutup di atas.
 create policy "attendance access" on attendance for select using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
 create policy "attendance insert" on attendance for insert with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text);
 create policy "attendance update" on attendance for update using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text) with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text));
-create policy "attendance delete" on attendance for delete using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
+create policy "attendance delete" on attendance for delete using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text);
 
 -- 1.2d Fungsi RPC untuk login pakai username (mode Supabase) + pembatasan laju.
 -- Login Supabase Auth butuh email, sedangkan user boleh masuk dengan username

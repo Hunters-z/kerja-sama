@@ -158,7 +158,8 @@ export default function Login() {
             </div>
           ) : (
             <div className="mt-6 card p-3.5 text-[12px] text-inksoft">
-              Mode demo — akun tersedia: <b className="text-ink">admin / admin123</b> (admin) · <b className="text-ink">budi / budi123</b> (anggota)
+              Mode demo — akun tersedia: <b className="text-ink">admin / admin123</b> (admin) · <b className="text-ink">budi / budi123</b> (anggota).
+              Mode ini hanya demo/pengguna tunggal: data tersimpan di browser perangkat ini saja dan siapa pun yang memegang perangkat bisa mengubahnya — jangan dipakai untuk tim nyata di perangkat bersama. Untuk tim nyata, sambungkan Supabase (lihat README).
             </div>
           )}
           <p className="text-center text-[11px] text-inksoft mt-5">v1.0.0 · dibuat ulang dengan React</p>
