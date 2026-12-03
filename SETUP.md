@@ -91,16 +91,35 @@ create unique index if not exists users_username_lower_idx on users (lower(usern
 --         set default ((extract(epoch from now()) * 1000)::bigint);
 --       drop policy if exists "attendance delete" on attendance;
 --       create policy "attendance delete" on attendance for delete using
---         (exists (select 1 from users u4 where u4.id = auth.uid()
---           and u4.status = 'active' and u4.team_id = attendance.team_id)
+--         (public.is_team_member(attendance.team_id)
 --          and attendance.user_id = auth.uid()::text);
 --       drop policy if exists "messages delete" on messages;
 --       create policy "messages delete" on messages for delete using
---         (exists (select 1 from users u8 where u8.id = auth.uid()
---           and u8.status = 'active' and u8.team_id = messages.team_id)
+--         (public.is_team_member(messages.team_id)
 --          and messages.user_id = auth.uid()::text);
 --    b. Tidak ada perubahan skema untuk Chat/Tasks (KS3-IDOR-3/2b/2c):
 --       perbaikan filter tim + createdBy hanya di kode aplikasi lokal.
+```
+
+```sql
+-- 7. Migrasi 2026-12-03 (KS-DB-1/2/3 — supabase.sql versi lama TIDAK BISA
+--    diterapkan apa adanya: 33 dari 34 CREATE POLICY gagal 42883 karena
+--    users.id bertipe text dibandingkan ke auth.uid() uuid tanpa cast;
+--    bila cast saja diperbaiki, setiap baca gagal 42P17 rekursi tak
+--    berhingga karena policy membaca tabel users; policy "attendance
+--    update" kelebihan satu ')' (42601). Perbaikan ini diverifikasi
+--    eksekusi di Postgres 16.2 lokal, bukan review saja):
+--    a. Buat helper SECURITY DEFINER: copy-paste blok §1.2a dari
+--       supabase.sql terbaru (fungsi public.is_team_member + grant
+--       execute-nya). Helper ini yang membaca users dengan melewati RLS.
+--    b. Cabut SEMUA policy lama (blok 1 di atas) lalu buat ulang SEMUA
+--       34 policy dari supabase.sql §1.2 terbaru — semuanya kini memakai
+--       public.is_team_member(<tabel>.team_id), bukan EXISTS langsung ke
+--       tabel users. Policy lama (EXISTS ... auth.uid() tanpa cast) TIDAK
+--       boleh dipakai lagi.
+--    c. TIDAK ada perubahan tipe kolom: users.id tetap text; RPC
+--       register_member/admin_update_member/admin_remove_member/
+--       set_own_cred_id tidak berubah perilakunya.
 ```
 
 ## 2. Setup Environment Variables

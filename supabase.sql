@@ -122,15 +122,43 @@ alter table polls enable row level security;
 alter table activity enable row level security;
 alter table attendance enable row level security;
 
-create policy "team access" on teams for select using (exists (select 1 from users where users.id = auth.uid() and users.status = 'active' and users.team_id = teams.id));
-create policy "user access" on users for select using (exists (select 1 from users u2 where u2.id = auth.uid() and u2.status = 'active' and u2.team_id = users.team_id));
-create policy "tasks access" on tasks for select using (exists (select 1 from users u3 where u3.id = auth.uid() and u3.status = 'active' and u3.team_id = tasks.team_id));
-create policy "projects access" on projects for select using (exists (select 1 from users u5 where u5.id = auth.uid() and u5.status = 'active' and u5.team_id = projects.team_id));
-create policy "docs access" on docs for select using (exists (select 1 from users u6 where u6.id = auth.uid() and u6.status = 'active' and u6.team_id = docs.team_id));
-create policy "snippets access" on snippets for select using (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id));
-create policy "messages access" on messages for select using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id));
-create policy "polls access" on polls for select using (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
-create policy "activity access" on activity for select using (exists (select 1 from users u10 where u10.id = auth.uid() and u10.status = 'active' and u10.team_id = activity.team_id));
+-- 1.2a Helper keanggotaan tim (perbaikan KS-DB-1/KS-DB-2, 2026-12-03).
+-- Masalah: users.id bertipe text sedangkan auth.uid() bertipe uuid, dan
+-- setiap policy membaca tabel users lewat EXISTS — termasuk policy "user
+-- access" pada tabel users sendiri, sehingga Postgres menolak pembuatan
+-- policy (42883, text = uuid) dan, bila cast diperbaiki saja, setiap baca
+-- mengalami rekursi tak berhingga (42P17). Solusi standar Supabase:
+-- satu fungsi SECURITY DEFINER yang membaca users dengan melewati RLS
+-- (jadi tidak pernah memicu policy users), mengembalikan boolean apakah
+-- pemanggil adalah anggota AKTIF dari tim yang diminta. Semua policy di
+-- bawah memakai helper ini; TIDAK ADA lagi SELECT langsung dari users di
+-- dalam predikat policy. search_path dikunci (public, pg_temp) agar fungsi
+-- tidak bisa dibajak lewat skema lain. Fungsi hanya mengembalikan boolean
+-- keanggotaan pemanggil sendiri — tidak membocorkan baris users.
+-- Perhatian: helper ini HARUS dibuat sebelum policy-policy di bawahnya.
+create or replace function public.is_team_member(p_team_id text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  return exists (select 1 from public.users
+    where id = auth.uid()::text and status = 'active' and team_id = p_team_id);
+end;
+$$;
+grant execute on function public.is_team_member(text) to anon, authenticated;
+
+create policy "team access" on teams for select using (public.is_team_member(teams.id));
+create policy "user access" on users for select using (public.is_team_member(users.team_id));
+create policy "tasks access" on tasks for select using (public.is_team_member(tasks.team_id));
+create policy "projects access" on projects for select using (public.is_team_member(projects.team_id));
+create policy "docs access" on docs for select using (public.is_team_member(docs.team_id));
+create policy "snippets access" on snippets for select using (public.is_team_member(snippets.team_id));
+create policy "messages access" on messages for select using (public.is_team_member(messages.team_id));
+create policy "polls access" on polls for select using (public.is_team_member(polls.team_id));
+create policy "activity access" on activity for select using (public.is_team_member(activity.team_id));
 
 -- 1.2b RLS tulis (insert/update/delete) — sejajar dengan policy select di atas.
 -- Model kontrol akses (diperbaiki 2026-12-02, temuan audit lokal H-1/H-2):
@@ -150,38 +178,38 @@ create policy "activity access" on activity for select using (exists (select 1 f
 -- aplikasi sudah memakainya (mode Supabase, lihat src/lib/supabase.js).
 
 
-create policy "tasks insert" on tasks for insert with check (exists (select 1 from users u3 where u3.id = auth.uid() and u3.status = 'active' and u3.team_id = tasks.team_id));
-create policy "tasks update" on tasks for update using (exists (select 1 from users u3 where u3.id = auth.uid() and u3.status = 'active' and u3.team_id = tasks.team_id)) with check (exists (select 1 from users u3 where u3.id = auth.uid() and u3.status = 'active' and u3.team_id = tasks.team_id));
-create policy "tasks delete" on tasks for delete using (exists (select 1 from users u3 where u3.id = auth.uid() and u3.status = 'active' and u3.team_id = tasks.team_id));
+create policy "tasks insert" on tasks for insert with check (public.is_team_member(tasks.team_id));
+create policy "tasks update" on tasks for update using (public.is_team_member(tasks.team_id)) with check (public.is_team_member(tasks.team_id));
+create policy "tasks delete" on tasks for delete using (public.is_team_member(tasks.team_id));
 
 -- 1.2c RLS tulis tabel projects/docs/snippets/messages/polls/activity —
 -- mengikuti pola tasks/attendance (keanggotaan tim via auth.uid(); alias
 -- unik per tabel: u5..u10). Sebelum perbaikan ini semua policy tabel-tabel
 -- tersebut memakai using (true) / with check (true) — temuan High audit
 -- ARTEX task 2 (Insecure Supabase RLS Configuration).
-create policy "projects insert" on projects for insert with check (exists (select 1 from users u5 where u5.id = auth.uid() and u5.status = 'active' and u5.team_id = projects.team_id));
-create policy "projects update" on projects for update using (exists (select 1 from users u5 where u5.id = auth.uid() and u5.status = 'active' and u5.team_id = projects.team_id)) with check (exists (select 1 from users u5 where u5.id = auth.uid() and u5.status = 'active' and u5.team_id = projects.team_id));
-create policy "projects delete" on projects for delete using (exists (select 1 from users u5 where u5.id = auth.uid() and u5.status = 'active' and u5.team_id = projects.team_id));
+create policy "projects insert" on projects for insert with check (public.is_team_member(projects.team_id));
+create policy "projects update" on projects for update using (public.is_team_member(projects.team_id)) with check (public.is_team_member(projects.team_id));
+create policy "projects delete" on projects for delete using (public.is_team_member(projects.team_id));
 
-create policy "docs insert" on docs for insert with check (exists (select 1 from users u6 where u6.id = auth.uid() and u6.status = 'active' and u6.team_id = docs.team_id));
-create policy "docs update" on docs for update using (exists (select 1 from users u6 where u6.id = auth.uid() and u6.status = 'active' and u6.team_id = docs.team_id)) with check (exists (select 1 from users u6 where u6.id = auth.uid() and u6.status = 'active' and u6.team_id = docs.team_id));
-create policy "docs delete" on docs for delete using (exists (select 1 from users u6 where u6.id = auth.uid() and u6.status = 'active' and u6.team_id = docs.team_id));
+create policy "docs insert" on docs for insert with check (public.is_team_member(docs.team_id));
+create policy "docs update" on docs for update using (public.is_team_member(docs.team_id)) with check (public.is_team_member(docs.team_id));
+create policy "docs delete" on docs for delete using (public.is_team_member(docs.team_id));
 
-create policy "snippets insert" on snippets for insert with check (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id));
-create policy "snippets update" on snippets for update using (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id)) with check (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id));
-create policy "snippets delete" on snippets for delete using (exists (select 1 from users u7 where u7.id = auth.uid() and u7.status = 'active' and u7.team_id = snippets.team_id));
+create policy "snippets insert" on snippets for insert with check (public.is_team_member(snippets.team_id));
+create policy "snippets update" on snippets for update using (public.is_team_member(snippets.team_id)) with check (public.is_team_member(snippets.team_id));
+create policy "snippets delete" on snippets for delete using (public.is_team_member(snippets.team_id));
 
-create policy "messages insert" on messages for insert with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
-create policy "messages update" on messages for update using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text) with check (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
-create policy "messages delete" on messages for delete using (exists (select 1 from users u8 where u8.id = auth.uid() and u8.status = 'active' and u8.team_id = messages.team_id) and messages.user_id = auth.uid()::text);
+create policy "messages insert" on messages for insert with check (public.is_team_member(messages.team_id) and messages.user_id = auth.uid()::text);
+create policy "messages update" on messages for update using (public.is_team_member(messages.team_id) and messages.user_id = auth.uid()::text) with check (public.is_team_member(messages.team_id) and messages.user_id = auth.uid()::text);
+create policy "messages delete" on messages for delete using (public.is_team_member(messages.team_id) and messages.user_id = auth.uid()::text);
 
-create policy "polls insert" on polls for insert with check (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
-create policy "polls update" on polls for update using (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id)) with check (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
-create policy "polls delete" on polls for delete using (exists (select 1 from users u9 where u9.id = auth.uid() and u9.status = 'active' and u9.team_id = polls.team_id));
+create policy "polls insert" on polls for insert with check (public.is_team_member(polls.team_id));
+create policy "polls update" on polls for update using (public.is_team_member(polls.team_id)) with check (public.is_team_member(polls.team_id));
+create policy "polls delete" on polls for delete using (public.is_team_member(polls.team_id));
 
-create policy "activity insert" on activity for insert with check (exists (select 1 from users u10 where u10.id = auth.uid() and u10.status = 'active' and u10.team_id = activity.team_id));
-create policy "activity update" on activity for update using (exists (select 1 from users u10 where u10.id = auth.uid() and u10.status = 'active' and u10.team_id = activity.team_id)) with check (exists (select 1 from users u10 where u10.id = auth.uid() and u10.status = 'active' and u10.team_id = activity.team_id));
-create policy "activity delete" on activity for delete using (exists (select 1 from users u10 where u10.id = auth.uid() and u10.status = 'active' and u10.team_id = activity.team_id));
+create policy "activity insert" on activity for insert with check (public.is_team_member(activity.team_id));
+create policy "activity update" on activity for update using (public.is_team_member(activity.team_id)) with check (public.is_team_member(activity.team_id));
+create policy "activity delete" on activity for delete using (public.is_team_member(activity.team_id));
 
 -- Attendance: mengikuti pola tasks (keanggotaan tim via auth.uid() +
 -- status active, lihat catatan 1.2b) — DITAMBAH ikatan aktor (KS-1 A3-F1):
@@ -191,10 +219,10 @@ create policy "activity delete" on activity for delete using (exists (select 1 f
 -- KS2-A3-F1b (KS-3): policy delete attendance juga diikat user_id (sebelumnya
 -- hanya keanggotaan tim) — anggota tidak bisa menghapus absen orang lain.
 -- Celah yang sama di "messages delete" ikut ditutup di atas.
-create policy "attendance access" on attendance for select using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id));
-create policy "attendance insert" on attendance for insert with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text);
-create policy "attendance update" on attendance for update using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text) with check (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text));
-create policy "attendance delete" on attendance for delete using (exists (select 1 from users u4 where u4.id = auth.uid() and u4.status = 'active' and u4.team_id = attendance.team_id) and attendance.user_id = auth.uid()::text);
+create policy "attendance access" on attendance for select using (public.is_team_member(attendance.team_id));
+create policy "attendance insert" on attendance for insert with check (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text);
+create policy "attendance update" on attendance for update using (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text) with check (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text);
+create policy "attendance delete" on attendance for delete using (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text);
 
 -- 1.2d Fungsi RPC untuk login pakai username (mode Supabase) + pembatasan laju.
 -- Login Supabase Auth butuh email, sedangkan user boleh masuk dengan username
