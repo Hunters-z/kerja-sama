@@ -5,6 +5,7 @@
 2. Klik **SQL Editor** (atau buka dashboard → Database → New Query).
 3. Copy isi file `supabase.sql` di repo ini, paste, lalu Run (membuat 10 tabel + policy RLS + fungsi RPC). Bila tabel sudah dibuat dengan `supabase.sql` versi lama, jalankan migrasi di §1b di bawah (jangan jalankan seluruh file dari awal — `create table` akan gagal karena tabel sudah ada).
 4. **Biarkan "Confirm email" AKTIF** (default di Authentication → Providers → Email). Setelah daftar, klik link konfirmasi di inbox, lalu masuk dengan email atau username + kata sandi.
+5. **Atur URL di Authentication → URL Configuration**: Site URL = `https://kerja-sama.vercel.app`, lalu tambahkan ke Redirect URLs: `https://kerja-sama.vercel.app/**`. Tanpa ini, link konfirmasi dan link reset kata sandi (tujuan `/reset-password`) malah mengarah ke localhost.
 
 ## 1b. Migrasi — database sudah dibuat dengan supabase.sql versi lama
 

@@ -297,6 +297,52 @@ export async function register({ name, username, email, password, teamId }) {
   return { confirmEmail: true }
 }
 
+// ---- Reset kata sandi + kirim ulang konfirmasi (mode Supabase saja) ----
+// Alur reset: user minta link lewat resetPasswordForEmail (redirect ke
+// /reset-password — URL ini HARUS tercakup Redirect URLs di dashboard
+// Supabase, lihat SETUP.md); klik link di inbox -> Supabase menukar code
+// jadi sesi recovery -> halaman /reset-password memakai updateUser untuk
+// kata sandi baru. Pesan sukses selalu generik: Supabase tidak membocorkan
+// apakah email terdaftar (anti-enumerasi), jadi UI pun tidak membedakan.
+// Pesan galat Supabase apa adanya sering berbahasa Inggris teknis
+// ("Failed to fetch") — untuk alur reset, petakan galat jaringan ke pesan
+// Indonesia yang menjelaskan apa yang gagal dan apa yang harus dilakukan.
+function friendlyAuthError(message) {
+  const m = String(message || '')
+  if (/failed to fetch|networkerror|network request failed|load failed/i.test(m)) {
+    return 'Tidak bisa terhubung ke server — periksa koneksi internet, lalu coba lagi'
+  }
+  return m
+}
+
+export async function requestPasswordReset(email) {
+  if (!isSupabaseMode()) return { error: 'Reset kata sandi hanya tersedia di mode Supabase' }
+  const clean = cleanEmail(email)
+  if (!isValidEmail(clean)) return { error: 'Masukkan alamat email yang valid' }
+  const { error } = await supabase.auth.resetPasswordForEmail(clean, {
+    redirectTo: window.location.origin + '/reset-password',
+  })
+  if (error) return { error: friendlyAuthError(error.message) }
+  return { ok: true }
+}
+
+export async function resendConfirmation(email) {
+  if (!isSupabaseMode()) return { error: 'Kirim ulang konfirmasi hanya tersedia di mode Supabase' }
+  const clean = cleanEmail(email)
+  if (!isValidEmail(clean)) return { error: 'Masukkan alamat email yang valid' }
+  const { error } = await supabase.auth.resend({ type: 'signup', email: clean })
+  if (error) return { error: friendlyAuthError(error.message) }
+  return { ok: true }
+}
+
+export async function updatePassword(newPassword) {
+  if (!isSupabaseMode()) return { error: 'Ubah kata sandi hanya tersedia di mode Supabase' }
+  if (!newPassword || newPassword.length < 6) return { error: 'Kata sandi minimal 6 karakter (syarat Supabase Auth)' }
+  const { error } = await supabase.auth.updateUser({ password: newPassword })
+  if (error) return { error: friendlyAuthError(error.message) }
+  return { ok: true }
+}
+
 export async function logout() {
   // Mode Supabase: cabut juga sesi Auth — tanpa ini, sesi Auth tersimpan di
   // browser dan getSession() akan memulihkannya walau sesi lokal sudah dihapus.

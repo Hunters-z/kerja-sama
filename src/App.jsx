@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import Login from './pages/Login.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Tasks from './pages/Tasks.jsx'
 import Projects from './pages/Projects.jsx'
@@ -30,6 +31,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login/>}/>
+      <Route path="/reset-password" element={<ResetPassword/>}/>
       <Route element={<Guard><Shell/></Guard>}>
         <Route path="/" element={<Dashboard/>}/>
         <Route path="/tugas" element={<Tasks/>}/>
