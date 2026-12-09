@@ -433,16 +433,20 @@ export async function recordAttendanceCheckOut(attId, method) {
 // Seed data demo sungguhan via Supabase client. Idempotent: bila tim sudah punya
 // tugas, tidak ada yang ditulis. Mode lokal mengembalikan false (seed lokal
 // sudah ditangani db.js).
-export async function seedDemoData(teamId) {
+// Tugas demo ditulis atas nama PENDIRI tim (founder: {id, name}) — BUKAN akun
+// demo u1/u2. 'u1'/'u2' tidak pernah jadi id Auth asli; menulisnya ke tim
+// sungguhan membuat tim baru tampak berisi orang demo (Budi/Admin) yang
+// tidak ada di tim itu.
+export async function seedDemoData(teamId, founder) {
   if (!isSupabaseMode()) return { seeded: false, reason: 'mode lokal' }
   const { count } = await supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('team_id', teamId)
   if ((count || 0) > 0) return { seeded: false, reason: 'data sudah ada' }
 
-  // TIDAK ADA user demo: akun demo u1/u2 (admin/budi) tidak punya akun Auth
-  // sehingga tidak bisa login; akun demo hanya ada di mode lokal (localStorage).
   // (Upsert teams yang dulu ada di sini DIHAPUS: tim sudah ada saat seed
   // jalan, dan insert langsung ke teams ditolak RLS — tulis teams hanya
   // lewat RPC register_member.)
+  const fid = founder?.id || null
+  const fname = founder?.name || ''
   const today = new Date().toISOString().slice(0, 10)
   const plus = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
   await supabase.from('projects').upsert([
@@ -450,12 +454,12 @@ export async function seedDemoData(teamId) {
     { id: 'p2', team_id: teamId, name: 'Operasional', description: 'Pekerjaan rutin & koordinasi harian tim.', deadline: null },
   ], { onConflict: 'id' })
   await supabase.from('tasks').upsert([
-    { id: 't1', team_id: teamId, title: 'Survey lokasi proyek Cibinong', assignee: 'u2', status: 'On Progress', priority: 'Tinggi', project: 'Operasional', pinned: false, deadline: plus(1), note: '', subtasks: [] },
-    { id: 't2', team_id: teamId, title: 'Kirim laporan mingguan', assignee: 'u2', status: 'To Do', priority: 'Sedang', project: 'Operasional', pinned: true, deadline: plus(3), note: '', subtasks: [] },
-    { id: 't3', team_id: teamId, title: 'Sinkronisasi data sensor', assignee: 'u1', status: 'Done', priority: 'Rendah', project: 'Proyek Demo', pinned: false, deadline: plus(-1), note: '', subtasks: [] },
+    { id: 't1', team_id: teamId, title: 'Survey lokasi proyek Cibinong', assignee: fid, status: 'On Progress', priority: 'Tinggi', project: 'Operasional', pinned: false, deadline: plus(1), note: '', subtasks: [] },
+    { id: 't2', team_id: teamId, title: 'Kirim laporan mingguan', assignee: fid, status: 'To Do', priority: 'Sedang', project: 'Operasional', pinned: true, deadline: plus(3), note: '', subtasks: [] },
+    { id: 't3', team_id: teamId, title: 'Sinkronisasi data sensor', assignee: fid, status: 'Done', priority: 'Rendah', project: 'Proyek Demo', pinned: false, deadline: plus(-1), note: '', subtasks: [] },
   ], { onConflict: 'id' })
   await supabase.from('docs').upsert([
-    { id: 'd1', team_id: teamId, title: 'Catatan Rapat Kick-off', category: 'Rapat & Koordinasi', pic: 'Admin Lapangan',
+    { id: 'd1', team_id: teamId, title: 'Catatan Rapat Kick-off', category: 'Rapat & Koordinasi', pic: fname,
       blocks: [
         { id: 'b1', type: 'h1', content: 'Agenda & Peserta Rapat' },
         { id: 'b2', type: 'paragraph', content: 'Konteks singkat dan tujuan utama pertemuan.' },
@@ -463,6 +467,28 @@ export async function seedDemoData(teamId) {
       ] },
   ], { onConflict: 'id' })
   return { seeded: true }
+}
+
+// Perbaiki tugas/dokumen demo LAMA yang masih atas nama akun demo u1/u2 /
+// 'Admin Lapangan' (dibuat seedDemoData versi lama): di mode Supabase 'u1'
+// dan 'u2' tidak pernah jadi id Auth asli, jadi keduanya pasti artefak
+// demo. Alihkan ke pengguna saat ini. Idempotent: bila tidak ada artefak,
+// tidak ada yang ditulis. Update memakai policy tasks/docs update yang sama
+// dengan edit tugas biasa (is_team_member).
+export async function repairDemoAssignees(teamId, userId, userName) {
+  if (!isSupabaseMode() || !teamId || !userId) return { repaired: 0 }
+  let repaired = 0
+  const { data: t } = await supabase.from('tasks').select('id, assignee').eq('team_id', teamId).in('assignee', ['u1', 'u2'])
+  for (const row of t || []) {
+    const { error } = await supabase.from('tasks').update({ assignee: userId }).eq('id', row.id)
+    if (!error) repaired++
+  }
+  const { data: d } = await supabase.from('docs').select('id').eq('team_id', teamId).eq('pic', 'Admin Lapangan')
+  for (const row of d || []) {
+    const { error } = await supabase.from('docs').update({ pic: userName || '' }).eq('id', row.id)
+    if (!error) repaired++
+  }
+  return { repaired }
 }
 
 export async function logAct() {}

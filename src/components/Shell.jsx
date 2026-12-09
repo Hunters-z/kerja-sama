@@ -134,7 +134,7 @@ export default function Shell() {
         (drawer ? 'translate-x-0' : '-translate-x-full lg:translate-x-0') + (collapsed ? ' lg:w-16' : '')}>
         <div className="flex h-14 items-center justify-between border-b border-line px-3.5 dark:border-zinc-800">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-ink text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold text-xs">KS</div>
+            <img src="/icon-192.png" alt="Kerja Sama" className="h-7 w-7 shrink-0 rounded-lg bg-white object-cover ring-1 ring-line dark:ring-zinc-700" />
             {!collapsed && <div className="truncate">
               <div className="flex items-center gap-1.5">
                 <span className="font-semibold text-sm tracking-tight">Kerja Sama</span>
@@ -186,7 +186,7 @@ export default function Shell() {
             </div>
           </div>}
           <div className="flex items-center justify-between gap-1">
-            {!collapsed && <span className="flex items-center gap-2 text-[11px] text-inksoft"><span className="h-1.5 w-1.5 rounded-full bg-emerald-600"/>Tersimpan Lokal</span>}
+            {!collapsed && <span className="flex items-center gap-2 text-[11px] text-inksoft"><span className="h-1.5 w-1.5 rounded-full bg-emerald-600"/>{isSupabaseMode() ? 'Tersimpan di Supabase' : 'Tersimpan Lokal'}</span>}
             <div className={'flex items-center gap-1 ' + (collapsed?'w-full justify-center':'')}>
               <button onClick={async ()=>{ if (isSupabaseMode()) { try { await sbLogout() } catch {} } logout(); nav2('/login') }} title="Keluar" className="rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink dark:hover:bg-zinc-800">
                 <svg className="h-4 w-4" strokeWidth={1.5} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>

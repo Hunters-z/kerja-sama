@@ -127,7 +127,7 @@ export default function Login() {
     <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr]">
       {/* Panel kiri: showcase */}
       <div className="hidden lg:flex flex-col justify-between bg-zinc-900 dark:bg-zinc-950 text-white p-10 border-r border-zinc-800">
-        <div className="font-disp font-extrabold text-2xl tracking-tight">Kerja<span className="text-zinc-500">Sama</span></div>
+        <div className="flex items-center gap-2.5"><img src="/icon-192.png" alt="Kerja Sama" className="h-9 w-9 rounded-xl bg-white object-cover ring-1 ring-zinc-700" /><div className="font-disp font-extrabold text-2xl tracking-tight">Kerja<span className="text-zinc-500">Sama</span></div></div>
         <div>
           <h1 className="font-disp text-4xl font-extrabold leading-tight tracking-tight">Kelola tim lapangan<br/>tanpa ribet.</h1>
           <p className="text-zinc-400 mt-4 max-w-md text-sm leading-relaxed">Tugas harian, deadline, dan laporan lapangan, semua tersinkron dalam satu tempat. Dibuat untuk mandor, surveior, dan tim lapangan Indonesia.</p>
@@ -141,7 +141,7 @@ export default function Login() {
       {/* Panel kanan: form */}
       <div className="flex flex-col items-center justify-center p-6 bg-canvas dark:bg-zinc-950">
         <div className="w-full max-w-sm">
-          <div className="font-disp font-extrabold text-xl mb-4 lg:hidden text-ink dark:text-white">Kerja<span className="text-zinc-500">Sama</span></div>
+          <div className="flex items-center gap-2 mb-4 lg:hidden"><img src="/icon-192.png" alt="Kerja Sama" className="h-8 w-8 rounded-lg bg-white object-cover ring-1 ring-line dark:ring-zinc-700" /><div className="font-disp font-extrabold text-xl text-ink dark:text-white">Kerja<span className="text-zinc-500">Sama</span></div></div>
           {view !== 'auth' ? (
             <div className="space-y-3">
               <h1 className="font-disp text-xl font-extrabold text-ink dark:text-white">{view === 'forgot' ? 'Lupa kata sandi' : 'Kirim ulang email konfirmasi'}</h1>

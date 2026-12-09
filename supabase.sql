@@ -583,11 +583,11 @@ grant execute on function public.set_own_cred_id(text) to authenticated;
 -- lookup_email_by_username sengaja TIDAK dicabut: memang untuk anon.
 revoke execute on function public.set_own_cred_id(text) from public;
 
--- 1.3 Seed Data (Admin Demo)
--- Password seed di bawah ini adalah HASH demo (salt tetap, format
--- "sha256:<saltHex>:<hashHex>"), BUKAN plaintext. Akun demo tetap admin/admin123
--- dan budi/budi123 — hash dihitung dari password tersebut.
-insert into teams (id, name) values ('T-DEMO', 'Tim Demo');
-insert into users (id, team_id, username, name, password, role) values ('u1', 'T-DEMO', 'admin', 'Admin Lapangan', 'sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90:281e66a51f43debfd0ee80c0ebb6491a60a8fd701130f5ff0aad726ba2219964', 'admin');
-insert into users (id, team_id, username, name, password, role) values ('u2', 'T-DEMO', 'budi', 'Budi Lapangan', 'sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0:58dd275c1dc25301f2537f0c04a939baeab27db975ab57b08f7baf07c12949e4', 'member');
-insert into tasks (id, team_id, title, assignee, project) values ('t1', 'T-DEMO', 'Survey lokasi proyek', 'u1', 'Operasional');
+-- 1.3 Seed Data (Admin Demo) — DIHAPUS 2026-12-09.
+-- Seed demo (tim T-DEMO + Admin/Budi) DULU ada di sini, tetapi memasukkan
+-- orang demo ke database produksi: tim baru tampak berisi Budi/Admin, dan
+-- username 'admin'/'budi' tidak bisa dipakai pendaftar baru (cek username
+-- di register_member bersifat global). Akun demo tetap ada di mode LOKAL
+-- saja (seed di src/lib/db.js: admin/admin123, budi/budi123).
+-- Bila database ini SUDAH menjalankan SQL lama, bersihkan baris demo dengan
+-- SQL di SETUP.md §1c (hapus T-DEMO dari semua tabel, anak dulu baru tim).

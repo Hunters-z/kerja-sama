@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { supabase, getCurrentUser, seedDemoData, isSupabaseMode } from '@/lib/supabase'
+import { supabase, getCurrentUser, seedDemoData, repairDemoAssignees, isSupabaseMode } from '@/lib/supabase'
 import { loadDB, saveDB } from '@/lib/db.js'
 import { Card } from '@/components/ui/card.jsx'
 import { TrendingUp, ArrowRight, CalendarDays, BellRing, Vote, FolderKanban, FileText, FilePlus, Pin, Users, MessageSquare, PlusCircle, Clock } from 'lucide-react'
@@ -80,11 +80,21 @@ export default function Dashboard() {
       let d = await loadSupabase(u)
       // Tim kosong: isi data demo lewat API (sekali), lalu baca ulang — TANPA
       // window.location.reload() (pola lama me-reload tanpa henti bila seed gagal).
+      // Tugas demo ditulis atas nama pendiri tim (u), bukan akun demo.
       if (d.t.length === 0 && u.team_id) {
-        const r = await seedDemoData(u.team_id)
+        const r = await seedDemoData(u.team_id, u)
         if (r.seeded) d = await loadSupabase(u)
       }
       applyData(d)
+      // Perbaiki artefak demo lama (tugas/dokumen atas nama u1/u2 / 'Admin
+      // Lapangan') bila masih ada di tim ini — alihkan ke pengguna saat ini.
+      if (u.team_id) {
+        const rep = await repairDemoAssignees(u.team_id, u.id, u.name)
+        if (rep.repaired > 0) {
+          setTasks(ts => ts.map(x => (x.assignee === 'u1' || x.assignee === 'u2') ? { ...x, assignee: u.id } : x))
+          setDocs(ds => ds.map(x => x.pic === 'Admin Lapangan' ? { ...x, pic: u.name || '' } : x))
+        }
+      }
       setLoading(false)
     }
     load()
@@ -93,7 +103,7 @@ export default function Dashboard() {
   const seedNow = async () => {
     if (!user || seeding) return
     setSeeding(true)
-    const r = await seedDemoData(user.team_id)
+    const r = await seedDemoData(user.team_id, user)
     if (r.seeded) {
       const { data: t } = await supabase.from('tasks').select('*').eq('team_id', user.team_id)
       const { data: pjs } = await supabase.from('projects').select('*').eq('team_id', user.team_id)

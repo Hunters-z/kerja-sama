@@ -20,7 +20,7 @@ Manajemen tim lapangan: tugas kanban, proyek, dokumen, voting, chat tim, dan lap
   - Absen — verifikasi identitas saat masuk/pulang: fingerprint bila terdaftar, atau kata sandi (tanpa PIN, tanpa GPS); record menyimpan cara verifikasi + waktu; tersinkron online saat Supabase tersambung. Di mode Supabase, cara verifikasi yang tampil adalah **self-reported** (klaim dari perangkat pengguna, bukan bukti biometrik yang diverifikasi server — lihat `supabase.sql` §1.2b dan `AttendanceMod.jsx`).
   - Inventori
   - Pengeluaran
-- 📱 PWA nyata (manifest + service worker + ikon, bisa diinstal ke layar utama)
+- 📱 PWA nyata (manifest + service worker + ikon, bisa diinstal ke layar utama). Logo aplikasi adalah gambar jabat tangan (navy + emas): dipakai sebagai ikon PWA, logo sidebar, logo halaman login, dan favicon tab browser.
 - 🎨 **UI shadcn/ui dark premium** (FinPoint: hitam #111, kartu #1A1D24, radius 20px, oranye #F97316)
 - 🔷 **Ikon minimalis Lucide** (0 emoji di `src/`)
 
@@ -30,7 +30,7 @@ UI: gaya editorial monokrom (Inter + JetBrains Mono, zinc/hairline, aksen indigo
 ```bash
 npm install && npm run dev
 ```
-Akun demo (mode lokal saja — di mode Supabase tidak ada akun demo, daftar dulu): `admin/admin123` (admin) · `budi/budi123` (anggota)
+Akun demo (mode lokal saja — di mode Supabase tidak ada akun demo, daftar dulu): `admin/admin123` (admin) · `budi/budi123` (anggota). Sejak 2026-12-09, tugas/dokumen demo di tim Supabase ditulis atas nama pendiri tim (bukan akun demo); artefak demo lama (tugas atas nama `u1`/`u2`, dokumen PIC "Admin Lapangan") diperbaiki otomatis saat Dashboard dibuka. Seed demo T-DEMO di `supabase.sql` dihapus — bila database sudah menjalankan SQL lama, bersihkan dengan SQL di `SETUP.md` §1c.
 
 ## Deploy Vercel
 1. Push ke GitHub → import di Vercel → Deploy (framework otomatis Vite)

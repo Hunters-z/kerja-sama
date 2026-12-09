@@ -123,6 +123,27 @@ create unique index if not exists users_username_lower_idx on users (lower(usern
 --       set_own_cred_id tidak berubah perilakunya.
 ```
 
+## 1c. Bersihkan data demo lama (bila database dibuat dengan supabase.sql versi lama)
+
+Versi lama `supabase.sql` (§1.3) memasukkan tim demo `T-DEMO` beserta akun demo Admin/Budi ke database produksi. Akun demo itu membuat tim baru tampak berisi orang yang tidak ada di timnya, dan username `admin`/`budi` tidak bisa dipakai pendaftar baru. Mulai 2026-12-09 seed demo dihapus dari `supabase.sql`; akun demo hanya ada di mode lokal.
+
+Bila database ini sudah menjalankan SQL lama, jalankan di SQL Editor (hapus anak dulu, baru tim — `team_id` ber-FK ke `teams(id)`):
+
+```sql
+delete from attendance where team_id = 'T-DEMO';
+delete from activity where team_id = 'T-DEMO';
+delete from polls where team_id = 'T-DEMO';
+delete from messages where team_id = 'T-DEMO';
+delete from snippets where team_id = 'T-DEMO';
+delete from docs where team_id = 'T-DEMO';
+delete from projects where team_id = 'T-DEMO';
+delete from tasks where team_id = 'T-DEMO';
+delete from users where team_id = 'T-DEMO';
+delete from teams where id = 'T-DEMO';
+```
+
+Tugas/dokumen demo di tim sungguhan yang masih atas nama akun demo (`u1`/`u2`, PIC "Admin Lapangan") diperbaiki otomatis oleh aplikasi saat Dashboard dibuka (dialihkan ke pendiri tim) — tidak perlu SQL tambahan.
+
 ## 2. Setup Environment Variables
 1. Copy file `.env.example` menjadi `.env`:
    ```bash
