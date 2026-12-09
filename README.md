@@ -34,6 +34,7 @@ Akun demo (mode lokal saja — di mode Supabase tidak ada akun demo, daftar dulu
 
 ## Deploy Vercel
 1. Push ke GitHub → import di Vercel → Deploy (framework otomatis Vite)
+2. `vercel.json` berisi header keamanan + `rewrites` SPA (`/(.*)` → `/index.html`): tanpa rewrites ini, deep link seperti `/login` atau `/reset-password` (termasuk link di email reset kata sandi) mengembalikan 404 di produksi — file statis di `public/` tetap didahulukan Vercel sebelum rewrite, jadi ikon/manifest tidak terpengaruh. Ditambahkan 2026-12-09 setelah `/reset-password` dan `/login` terverifikasi 404 di produksi.
 2. Sinkron lintas perangkat (Supabase):
    - Buat project gratis di supabase.com → Project Settings → API → salin Project URL + anon public key (jangan pakai service_role key).
    - SQL Editor → New query → tempel seluruh isi `supabase.sql` → Run (membuat 10 tabel + policy RLS + fungsi RPC). Bila tabel sudah dibuat dengan `supabase.sql` versi lama, jalankan migrasi di `SETUP.md` §1b (cabut policy lama, buat ulang policy §1.2, tambah kolom `email` + unique + index `lower(username)`, buat/refresh fungsi RPC §1.2d–§1.2e beserta grant-nya).
