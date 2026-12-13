@@ -15,6 +15,7 @@ import AttendanceMod from './pages/AttendanceMod.jsx'
 import InventoryMod from './pages/InventoryMod.jsx'
 import ExpensesMod from './pages/ExpensesMod.jsx'
 import Chat from './pages/Chat.jsx'
+import Settings from './pages/Settings.jsx'
 import Shell from './components/Shell.jsx'
 
 import { currentUser } from './lib/db.js'
@@ -47,6 +48,7 @@ export default function App() {
         <Route path="/inventori" element={<InventoryMod/>}/>
         <Route path="/pengeluaran" element={<ExpensesMod/>}/>
         <Route path="/chat" element={<Chat/>}/>
+        <Route path="/pengaturan" element={<Settings/>}/>
       </Route>
     </Routes>
   )

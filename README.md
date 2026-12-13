@@ -6,14 +6,14 @@ Manajemen tim lapangan: tugas kanban, proyek, dokumen, voting, diskusi tim, dan 
 - Login/daftar username-password + **fingerprint WebAuthn** (verifikasi kredensial sungguhan; kredensial palsu ditolak)
 - Sistem tim: ID Tim undangan, anggota baru berstatus pending sampai disetujui admin
 - Tugas & Tenggat: 3 tampilan (Daftar Fokus per kelompok tenggat / Tabel / Kanban drag-and-drop), prioritas, proyek, sub-tugas dengan progres otomatis, sematkan (pin), tunda tenggat ke besok, drawer detail; tugas hanya bisa diubah/dihapus oleh pembuatnya atau admin tim (KS-3; tugas lama tanpa `createdBy` diisi otomatis dari PIC saat dimuat)
-- Proyek & Progres: kartu proyek dengan persentase penyelesaian yang dihitung ulang dari tugas saat halaman dibuka
-- Dokumen: block editor ala Notion (judul, paragraf, checklist, poin, sorotan, garis), 4 template (rapat, SOP, brief proyek, checklist harian)
+- Proyek & Progres: kartu proyek dengan persentase penyelesaian yang dihitung ulang dari tugas saat halaman dibuka; persen sidebar, dashboard, dan proyek memakai satu rumus yang sama (rata-rata progres tiap tugas, termasuk langkah di dalamnya) dan penjelasannya tampil di layar
+- Dokumen: editor blok (judul, paragraf, daftar periksa, poin, sorotan, garis), 4 template (rapat, SOP, ringkasan proyek, daftar periksa harian); tombol Semua dokumen kembali ke daftar dokumen, ikon tiap dokumen mengikuti pilihan ikonnya
 - Voting keputusan tim: buat voting, vote satu pilihan, kunci/buka keputusan (voting bisa dibuat dari dalam chat lewat Sisipkan Voting, tapi tampil dan dipilih di halaman Voting — tidak tertempel di dalam pesan chat)
-- Diskusi tim: pesan, balas (reply), sematkan pesan, **jadikan pesan → tugas**, lampiran file ≤500KB, badge unread di navigasi; pesan & voting hanya terlihat dalam tim sendiri (KS-3)
+- Diskusi tim: pesan, balas, sematkan pesan, **jadikan pesan → tugas** (aksi pesan muncul saat hover/fokus atau lewat tombol titik tiga, tidak permanen di tiap pesan), lampiran file ≤500KB, lencana belum terbaca di navigasi; pesan & voting hanya terlihat dalam tim sendiri (KS-3)
 - Quick capture: bilah mengambang untuk catat tugas/pengingat instan (Enter)
 - Pencarian cepat universal (Ctrl+K): halaman, tugas, dokumen
-- Dark mode + sidebar collapsible + mobile drawer & bottom nav
-- Daftar tenggat berkelompok (bukan grid kalender), snippets (catatan tempel salin cepat), riwayat aktivitas tim
+- Mode gelap hangat + sidebar bisa diperkecil + drawer dan navigasi bawah di mobile; halaman Pengaturan (`/pengaturan`) berisi profil akun, pilihan tema terang/gelap, dan jalan ke modul tim serta fingerprint
+- Kalender grid bulanan mengikuti kalender nyata (perhitungan tanggal JavaScript: hari pertama dan jumlah hari tiap bulan termasuk Februari tahun kabisat, minggu mulai Senin; navigasi bulan + tombol Hari ini, hari ini dan akhir pekan ditandai) dengan tanda titik dan jumlah isi pada tanggal berisi tenggat tugas/pengingat, tenggat proyek, dan tenggat voting; ketuk tanggal untuk melihat isi hari itu, ketuk isi untuk membuka halamannya; ringkasan tenggat berkelompok tetap di bawah grid, snippets (catatan tempel salin cepat), riwayat aktivitas tim
 - Laporan lapangan per tim (hanya tersimpan lokal — tidak disinkron ke Supabase)
 - **Modul tim** (menu Fitur) — modul opsional aktif/nonaktif (pengaturan global per browser, **bukan per tim**; tidak tersinkron ke Supabase; modul yang dimatikan hanya hilang dari menu, masih bisa dibuka lewat URL langsung):
   - Pengumuman
@@ -43,11 +43,11 @@ Akun demo (mode lokal saja — di mode Supabase tidak ada akun demo, daftar dulu
 
 ## Status & batasan (jujur)
 - **Mode default = satu browser.** Tanpa Supabase, data hanya hidup di localStorage browser itu — anggota tim lain tidak melihat data yang sama. **Mode lokal hanya demo/pengguna tunggal**: siapa pun yang memegang perangkat bisa mengubah data di browser itu — jangan dipakai untuk tim nyata di perangkat bersama; halaman Login menyatakan ini secara eksplisit.
-- **Keamanan tugas dan diskusi:** chat & voting difilter per tim; tugas menyimpan `createdBy` dan hanya pembuat/admin yang bisa mengubah/menghapusnya di dalam fungsi (tugas lama tanpa `createdBy` diisi dari PIC saat dimuat); hapus tugas memakai `confirm()`. Peran/sesi mode lokal tetap tidak bisa diamankan (localStorage memang bisa ditulis siapa pun) — penanda demo di atas bukan klaim keamanan.
+- **Keamanan tugas dan diskusi:** chat & voting difilter per tim; tugas menyimpan `createdBy` dan hanya pembuat/admin yang bisa mengubah/menghapusnya di dalam fungsi (tugas lama tanpa `createdBy` diisi dari PIC saat dimuat); hapus tugas/kanal/dokumen/proyek memakai `confirm()` bawaan browser; pemberitahuan lain tampil sebagai toast di dalam aplikasi, bukan `alert()`. Peran/sesi mode lokal tetap tidak bisa diamankan (localStorage memang bisa ditulis siapa pun) — penanda demo di atas bukan klaim keamanan.
 - **Supabase: registrasi + login terbukti live, belum terbukti ujung-ke-ujung.** Login/daftar lewat Supabase Auth (email atau username + kata sandi; username dipetakan ke email lewat RPC `lookup_email_by_username`, `supabase.sql` §1.2d; baris users dibuat saat login pertama setelah konfirmasi email lewat RPC `register_member` §1.2e). Semua tabel aplikasi punya policy RLS team-scoped yang mensyaratkan `status = 'active'`; tabel users/teams tidak punya policy tulis. Reset kata sandi dan kirim ulang email konfirmasi tersedia dari halaman masuk. E2E penuh (semua tabel/RLS/absen lintas perangkat, lampiran file di Supabase asli) belum terbukti.
 - **Absen:** di mode lokal verifikasi membaca database segar di perangkat yang sama, tidak ada sinkron antar-perangkat. Di mode Supabase, cara verifikasi yang tampil adalah self-reported (klaim dari perangkat pengguna, bukan bukti biometrik yang diverifikasi server).
 - **Dependensi:** vite 6.4.6, @vitejs/plugin-react 4.7.0, react-router-dom 7.18.5, font lokal @fontsource-variable/figtree + @fontsource/jetbrains-mono (tanpa Google Fonts).
-- **Google Workspace (Gmail/Kalender) belum terintegrasi.** Yang ada adalah daftar tenggat berkelompok internal, bukan grid kalender dan bukan sinkron ke Google Calendar.
+- **Google Workspace (Gmail/Kalender) belum terintegrasi.** Yang ada adalah kalender grid bulanan internal bertanda tenggat tugas/proyek/voting, bukan sinkron ke Google Calendar.
 - **Tanpa notifikasi push/email.** Anggota tim tidak diberi tahu otomatis saat ada tugas baru — harus membuka aplikasi.
 - **WebAuthn gagal di origin IP literal `127.0.0.1`** (perilaku Chrome) — jalan dari `localhost` atau domain.
 - **Belum dites live:** lampiran file di Supabase asli (dataURL base64 bisa berat), drop kanban native di Chrome desktop/HP, tampilan hasil unslop di HP asli paduka.

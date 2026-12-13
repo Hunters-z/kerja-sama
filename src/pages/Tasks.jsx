@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select.jsx'
-import { StatusPill, PriorityDot, taskPct } from './Dashboard.jsx'
+import { StatusPill, PriorityDot } from './Dashboard.jsx'
+import { taskPct } from '@/lib/progress.js'
+import { showToast } from '@/lib/toast.js'
 import { fmtDate, fmtDeadline } from '@/lib/format.js'
 import { X, Plus, Pin, Trash2, CalendarDays } from 'lucide-react'
 
@@ -44,7 +46,7 @@ export default function Tasks() {
   const groups = [
     { key:'today', label:'Jatuh tempo dan hari ini', dot:'bg-lapangan', items:filtered.filter(t=>t.status!=='Done' && t.deadline && t.deadline<=today) },
     { key:'upcoming', label:'Mendatang', dot:'bg-amber-600', items:filtered.filter(t=>t.status!=='Done' && t.deadline && t.deadline>today) },
-    { key:'unscheduled', label:'Tanpa tenggat atau selesai', dot:'bg-zinc-400', items:filtered.filter(t=>!t.deadline || t.status==='Done') },
+    { key:'unscheduled', label:'Tanpa tenggat atau selesai', dot:'bg-dim/60', items:filtered.filter(t=>!t.deadline || t.status==='Done') },
   ]
 
   // KS3-IDOR-2b/2c: hanya pembuat tugas atau admin tim yang boleh
@@ -52,7 +54,7 @@ export default function Tasks() {
   // Tugas lama tanpa createdBy (seed/demo) tetap bisa diubah siapa pun
   // (fallback) sampai migrasi di db.js mengisi createdBy dari assignee.
   const canModify = t => !t || user.role === 'admin' || t.createdBy === user.id || !t.createdBy
-  const denyModify = () => alert('Hanya pembuat tugas atau admin tim yang bisa mengubah/menghapus tugas ini.')
+  const denyModify = () => showToast('Hanya pembuat tugas atau admin tim yang bisa mengubah atau menghapus tugas ini.')
 
   const setStatus = (id, status) => {
     const t = db.tasks.find(x => x.id === id)
@@ -101,19 +103,19 @@ export default function Tasks() {
     const d = new Date(Date.now()+864e5).toISOString().slice(0,10)
     const next={...db,tasks:db.tasks.map(x=>x.id===t.id?{...x,deadline:d}:x)}; logAct(next,user_,'menunda tenggat tugas ke besok','clock'); persist(next) }
 
-  const rowCls = 'flex flex-col gap-2 px-4 py-3 hover:bg-canvas dark:hover:bg-zinc-800/40 cursor-pointer transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between sm:gap-3'
+  const rowCls = 'flex flex-col gap-2 px-4 py-3 hover:bg-canvas cursor-pointer transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between sm:gap-3'
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-4">
       {/* Header & view switch */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-hairline">
         <div>
-          <h1 className="text-xl font-semibold text-ink dark:text-white">Tugas dan tenggat</h1>
-          <p className="text-xs text-inksoft dark:text-zinc-400">Daftar fokus per tenggat, tabel, atau papan kanban.</p>
+          <h1 className="text-xl font-semibold text-ink">Tugas dan tenggat</h1>
+          <p className="text-xs text-inksoft">Daftar fokus per tenggat, tabel, atau papan kanban.</p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 dark:border-zinc-800 dark:bg-zinc-950 self-start sm:self-auto">
-          {[['focus','Daftar Fokus'],['table','Tabel'],['kanban','Kanban']].map(([k,l])=>(
-            <button key={k} onClick={()=>setView(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition '+(view===k?'bg-surface text-ink shadow-hairline dark:bg-zinc-800 dark:text-white':'text-inksoft hover:text-ink')}>
+        <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start sm:self-auto">
+          {[['focus','Daftar fokus'],['table','Tabel'],['kanban','Kanban']].map(([k,l])=>(
+            <button key={k} onClick={()=>setView(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 '+(view===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
               {l}</button>
           ))}
         </div>
@@ -136,32 +138,32 @@ export default function Tasks() {
       {/* Focus view */}
       {view==='focus' && <div className="space-y-4">
         {groups.map(g=>(
-          <div key={g.key} className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="flex items-center justify-between border-b border-line bg-canvas px-4 py-2 dark:border-zinc-800 dark:bg-zinc-950/40">
+          <div key={g.key} className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line bg-canvas px-4 py-2">
               <div className="flex items-center gap-2">
                 <span className={'h-1.5 w-1.5 rounded-full '+g.dot}/>
-                <span className="text-xs font-semibold text-ink dark:text-white">{g.label}</span>
+                <span className="text-xs font-semibold text-ink">{g.label}</span>
                 <span className="font-mono text-xs text-dim">({g.items.length})</span>
               </div>
             </div>
-            <div className="divide-y divide-line dark:divide-zinc-800">
+            <div className="divide-y divide-line">
               {g.items.map(t=>(
                 <div key={t.id} onClick={()=>setSelected(t)} className={rowCls}>
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="text-xs font-mono text-inksoft w-8 shrink-0">{taskPct(t)}%</span>
+                    <span className="text-xs font-mono text-inksoft w-8 shrink-0" title="Progres tugas ini, termasuk langkahnya">{taskPct(t)}%</span>
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-medium text-ink dark:text-zinc-100 truncate flex items-center gap-1.5">
-                        {t.pinned && <Pin className="h-3 w-3 text-zinc-600 shrink-0" strokeWidth={2}/>}{t.title}</p>
+                      <p className="text-xs sm:text-sm font-medium text-ink truncate flex items-center gap-1.5">
+                        {t.pinned && <Pin className="h-3 w-3 text-inksoft shrink-0" strokeWidth={2}/>}{t.title}</p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-inksoft">
                         <span>{t.project||'Operasional'}</span><span>•</span>
-                        <span>PIC: <b className="text-ink dark:text-zinc-200">{nameOf(t.assignee)}</b></span>
-                        {t.subtasks?.length>0 && <span className="font-mono text-xs">• {t.subtasks.filter(s=>s.done).length}/{t.subtasks.length} sub-tugas</span>}
+                        <span>PIC: <b className="text-ink">{nameOf(t.assignee)}</b></span>
+                        {t.subtasks?.length>0 && <span className="font-mono text-xs">• {t.subtasks.filter(s=>s.done).length}/{t.subtasks.length} langkah</span>}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                     {t.status!=='Done' && t.deadline && t.deadline<=today && <button onClick={e=>{e.stopPropagation(); snooze(t)}} title="Tunda tenggat ke besok"
-                      className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition-colors duration-150">Tunda ke besok</button>}
+                      className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:text-ink transition-colors duration-150">Tunda ke besok</button>}
                     <span className={'hidden font-mono text-xs sm:inline ' + (t.deadline && t.deadline<=today && t.status!=='Done' ? 'font-medium text-lapangan' : 'text-inksoft')}>{t.status==='Done' ? fmtDate(t.deadline) : fmtDeadline(t.deadline)}</span>
                     <StatusPill s={t.status}/>
                   </div>
@@ -174,32 +176,32 @@ export default function Tasks() {
       </div>}
 
       {/* Table view */}
-      {view==='table' && <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden dark:border-zinc-800 dark:bg-zinc-900">
+      {view==='table' && <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-line bg-canvas text-xs font-semibold text-dim dark:border-zinc-800 dark:bg-zinc-950/50">
+              <tr className="border-b border-line bg-canvas text-xs font-semibold text-dim">
                 <th className="py-3 px-4">Judul pekerjaan</th><th className="py-3 px-3">Proyek</th><th className="py-3 px-3">Status</th>
                 <th className="py-3 px-3">Progres</th><th className="py-3 px-3">Prioritas</th><th className="py-3 px-3">PIC</th>
                 <th className="py-3 px-4 text-right">Tenggat</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line dark:divide-zinc-800">
+            <tbody className="divide-y divide-line">
               {filtered.map(t=>(
-                <tr key={t.id} onClick={()=>setSelected(t)} className="hover:bg-canvas dark:hover:bg-zinc-800/40 cursor-pointer">
-                  <td className="py-3 px-4 font-medium text-ink dark:text-zinc-100">
-                    <div className="flex items-center gap-2">{t.pinned && <Pin className="h-3 w-3 text-zinc-600 shrink-0" strokeWidth={2}/>}<span>{t.title}</span></div>
+                <tr key={t.id} onClick={()=>setSelected(t)} className="hover:bg-canvas cursor-pointer">
+                  <td className="py-3 px-4 font-medium text-ink">
+                    <div className="flex items-center gap-2">{t.pinned && <Pin className="h-3 w-3 text-inksoft shrink-0" strokeWidth={2}/>}<span>{t.title}</span></div>
                   </td>
                   <td className="py-3 px-3 text-inksoft">{t.project||'Operasional'}</td>
                   <td className="py-3 px-3" onClick={e=>e.stopPropagation()}>
                     <select value={t.status} onChange={e=>setStatus(t.id,e.target.value)}
-                      className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                      className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium">
                       {COLS.map(c=><option key={c} value={c}>{statusLabel[c]}</option>)}
                     </select>
                   </td>
                   <td className="py-3 px-3"><div className="flex items-center gap-2">
-                    <div className="h-1 w-14 overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-                      <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{width:taskPct(t)+'%'}}/></div>
+                    <div className="h-1 w-14 overflow-hidden rounded-full bg-hairline">
+                      <div className="h-full rounded-full bg-ink" style={{width:taskPct(t)+'%'}}/></div>
                     <span className="font-mono text-xs">{taskPct(t)}%</span></div></td>
                   <td className="py-3 px-3"><span className="inline-flex items-center gap-2 text-xs text-inksoft"><PriorityDot p={t.priority}/>{t.priority||'Sedang'}</span></td>
                   <td className="py-3 px-3 text-inksoft font-medium">{nameOf(t.assignee)}</td>
@@ -215,33 +217,33 @@ export default function Tasks() {
       {/* Kanban */}
       {view==='kanban' && <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
         {COLS.map(col=>(
-          <div key={col} className="rounded-xl border border-line bg-subtle/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/60"
+          <div key={col} className="rounded-xl border border-line bg-subtle/70 p-3"
             onDragOver={e=>e.preventDefault()}
             onDrop={e=>{ const id=e.dataTransfer.getData('id'); if(id) setStatus(id,col) }}>
             <div className="flex items-center justify-between px-1 pb-3">
               <div className="flex items-center gap-2">
-                <span className={'h-1.5 w-1.5 rounded-full '+(col==='To Do'?'bg-zinc-400':col==='On Progress'?'bg-zinc-600':col==='Review'?'bg-amber-600':'bg-green-700')}/>
-                <span className="text-xs font-semibold text-ink dark:text-white">{statusLabel[col]}</span>
+                <span className={'h-1.5 w-1.5 rounded-full '+(col==='To Do'?'bg-dim/60':col==='On Progress'?'bg-lapangan':col==='Review'?'bg-amber-600':'bg-green-700')}/>
+                <span className="text-xs font-semibold text-ink">{statusLabel[col]}</span>
                 <span className="font-mono text-xs text-dim">{filtered.filter(t=>t.status===col).length}</span>
               </div>
             </div>
             <div className="space-y-2">
               {filtered.filter(t=>t.status===col).map(t=>(
                 <div key={t.id} draggable onDragStart={e=>e.dataTransfer.setData('id',t.id)} onClick={()=>setSelected(t)}
-                  className="rounded-lg border border-line bg-surface p-4 shadow-hairline hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer transition">
+                  className="rounded-lg border border-line bg-surface p-4 shadow-hairline hover:border-dim/50 cursor-pointer transition-colors duration-150">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="text-xs text-inksoft">{t.project||'Operasional'}</span>
                     <PriorityDot p={t.priority}/>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-medium text-ink dark:text-zinc-100 leading-snug">{t.title}</h3>
+                  <h3 className="text-xs sm:text-sm font-medium text-ink leading-snug">{t.title}</h3>
                   {t.subtasks?.length>0 && <div className="mt-2">
                     <div className="flex items-center justify-between text-xs font-mono text-dim mb-1">
                       <span>{t.subtasks.filter(s=>s.done).length}/{t.subtasks.length} langkah</span><span>{taskPct(t)}%</span></div>
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-                      <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{width:taskPct(t)+'%'}}/></div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-hairline">
+                      <div className="h-full rounded-full bg-ink" style={{width:taskPct(t)+'%'}}/></div>
                   </div>}
-                  <div className="mt-3 pt-2 border-t border-line dark:border-zinc-800 flex items-center justify-between text-xs">
-                    <span className="font-medium text-ink dark:text-zinc-300">{nameOf(t.assignee)}</span>
+                  <div className="mt-3 pt-2 border-t border-line flex items-center justify-between text-xs">
+                    <span className="font-medium text-ink">{nameOf(t.assignee)}</span>
                     <span className="font-mono text-xs text-dim">{fmtDate(t.deadline)}</span>
                   </div>
                 </div>
@@ -255,9 +257,9 @@ export default function Tasks() {
       {/* New task modal */}
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
         <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={addTask} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <form onSubmit={addTask} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink dark:text-white">Tambah tugas</h3>
+            <h3 className="text-sm font-semibold text-ink">Tambah tugas</h3>
             <button type="button" onClick={()=>setModal(false)} className="text-dim hover:text-ink"><X className="h-4 w-4" strokeWidth={1.5}/></button>
           </div>
           <input required autoFocus value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Judul tugas…" className="field !text-sm"/>
@@ -283,18 +285,18 @@ export default function Tasks() {
 
       {/* Detail drawer */}
       {selected && <div className="fixed inset-0 z-50 flex justify-end">
-        <div onClick={()=>{setSelected(null); setSp({})}} className="fixed inset-0 bg-zinc-950/30 backdrop-blur-[1px]"/>
-        <div className="relative z-10 flex w-full max-w-md flex-col bg-surface shadow-2xl border-l border-line dark:bg-zinc-900 dark:border-zinc-800">
-          <div className="flex items-center justify-between border-b border-line px-5 py-4 dark:border-zinc-800">
+        <div onClick={()=>{setSelected(null); setSp({})}} className="fixed inset-0 bg-zinc-950/30"/>
+        <div className="relative z-10 flex w-full max-w-md flex-col bg-surface shadow-2xl border-l border-line">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <span className="font-mono text-xs text-dim">Detail tugas</span>
             <div className="flex items-center gap-1">
-              <button onClick={()=>togglePin(selected)} className={'rounded p-1.5 hover:bg-subtle '+(selected.pinned?'text-zinc-600':'text-dim')} title="Sematkan"><Pin className="h-4 w-4" strokeWidth={1.5}/></button>
+              <button onClick={()=>togglePin(selected)} className={'rounded p-1.5 hover:bg-subtle '+(selected.pinned?'text-inksoft':'text-dim')} title="Sematkan"><Pin className="h-4 w-4" strokeWidth={1.5}/></button>
               <button onClick={()=>{del(selected.id); setSelected(null); setSp({})}} className="rounded p-1.5 text-dim hover:text-lapangan" title="Hapus"><Trash2 className="h-4 w-4" strokeWidth={1.5}/></button>
               <button onClick={()=>{setSelected(null); setSp({})}} className="rounded p-1.5 text-dim hover:text-ink"><X className="h-4 w-4" strokeWidth={1.5}/></button>
             </div>
           </div>
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
-            <input value={selected.title} onChange={e=>updateSelected({title:e.target.value})} className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm font-semibold focus:border-zinc-400 focus:bg-surface focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"/>
+            <input value={selected.title} onChange={e=>updateSelected({title:e.target.value})} className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm font-semibold focus:border-lapangan focus:bg-surface focus:outline-none"/>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1"><Label className="text-xs">Status</Label>
                 <select value={selected.status} onChange={e=>updateSelected({status:e.target.value})} className="field">
@@ -308,13 +310,13 @@ export default function Tasks() {
               <label className="space-y-1"><Label className="text-xs">Tenggat</Label>
                 <input type="date" value={selected.deadline||''} onChange={e=>updateSelected({deadline:e.target.value})} className="field font-mono"/></label>
             </div>
-            <div className="rounded-lg border border-line bg-canvas p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <div className="rounded-lg border border-line bg-canvas p-3">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-medium text-inksoft">Progres tugas ini</span>
-                <span className="font-mono font-semibold text-ink dark:text-white">{taskPct(selected)}%</span>
+                <span className="font-mono font-semibold text-ink">{taskPct(selected)}%</span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-                <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{width:taskPct(selected)+'%'}}/>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-hairline">
+                <div className="h-full rounded-full bg-ink" style={{width:taskPct(selected)+'%'}}/>
               </div>
             </div>
             <label className="space-y-1 block"><Label className="text-xs">Catatan</Label>
@@ -326,8 +328,8 @@ export default function Tasks() {
               </div>
               <div className="space-y-2">
                 {(selected.subtasks||[]).map(sub=>(
-                  <div key={sub.id} className="flex items-center gap-2 rounded-lg border border-line p-2 dark:border-zinc-800">
-                    <input type="checkbox" checked={sub.done} onChange={()=>toggleSub(sub)} className="h-4 w-4 rounded border-zinc-300 cursor-pointer accent-zinc-900"/>
+                  <div key={sub.id} className="flex items-center gap-2 rounded-lg border border-line p-2">
+                    <input type="checkbox" checked={sub.done} onChange={()=>toggleSub(sub)} className="h-4 w-4 rounded border-line cursor-pointer accent-ink"/>
                     <input value={sub.text} onChange={e=>updateSelected({subtasks:selected.subtasks.map(s=>s.id===sub.id?{...s,text:e.target.value}:s)})}
                       className={'w-full bg-transparent text-xs focus:outline-none '+(sub.done?'line-through text-dim':'')}/>
                     <button onClick={()=>removeSub(sub)} className="text-dim hover:text-lapangan"><Trash2 className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
@@ -340,7 +342,7 @@ export default function Tasks() {
               </form>
             </div>
           </div>
-          <div className="border-t border-line p-4 flex justify-end dark:border-zinc-800">
+          <div className="border-t border-line p-4 flex justify-end">
             <button onClick={()=>{setSelected(null); setSp({})}} className="btn-dark !px-4 !py-2">Selesai</button>
           </div>
         </div>

@@ -38,12 +38,12 @@ export default function Voting() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline">
         <div>
-          <h1 className="text-xl font-semibold text-ink dark:text-white">Voting dan keputusan tim</h1>
-          <p className="text-xs text-inksoft mt-0.5">Rekam kesepakatan kerja, jadwal rapat, dan prioritas proyek secara transparan.</p>
+          <h1 className="text-xl font-semibold text-ink">Voting dan keputusan tim</h1>
+          <p className="text-[13px] text-inksoft mt-0.5">Kesepakatan kerja, jadwal rapat, dan prioritas proyek diputuskan di sini.</p>
         </div>
-        <button onClick={()=>setModal(true)} className="btn-dark self-start sm:self-auto !px-4 !py-2"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Buat Voting</button>
+        <button onClick={()=>setModal(true)} className="btn-dark self-start sm:self-auto !px-4 !py-2"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Buat voting</button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -51,13 +51,13 @@ export default function Voting() {
           const total = Object.keys(p.votes||{}).length
           const mine = p.votes?.[user.id]
           return (
-          <div key={p.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
+          <div key={p.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline">
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <span className={'cap '+(p.closed?'border-line bg-surface text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300':'border-green/40 bg-green-soft text-green')}>{p.closed?'Keputusan final':'Aktif'}</span>
+                <span className={'cap '+(p.closed?'border-line bg-surface text-inksoft':'border-green/40 bg-green-soft text-green')}>{p.closed?'Keputusan final':'Aktif'}</span>
                 {p.deadline && <span className="font-mono text-xs text-dim">{fmtDate(p.deadline)}</span>}
               </div>
-              <h3 className="text-sm font-semibold text-ink dark:text-white leading-snug mb-1">{p.q}</h3>
+              <h3 className="text-sm font-semibold text-ink leading-snug mb-1">{p.q}</h3>
               <p className="text-xs text-dim mb-4">Oleh <span className="text-inksoft">{p.by}</span> • <span className="font-mono">{total}</span> suara</p>
               <div className="space-y-2">
                 {p.options.map((o,i)=>{
@@ -65,28 +65,27 @@ export default function Voting() {
                   const pc = total?Math.round(count/total*100):0
                   return (
                     <button key={i} disabled={p.closed} onClick={()=>vote(p.id,i)}
-                      className={'relative w-full overflow-hidden rounded-lg border bg-canvas p-3 text-left transition hover:border-zinc-400 disabled:cursor-default dark:bg-zinc-950/50 '+(mine===i?'border-zinc-400':'border-line dark:border-zinc-800')}>
-                      {total>0 && <div className="absolute inset-y-0 left-0 bg-zinc-500/10" style={{width:pc+'%'}}/>}
+                      className={'relative w-full overflow-hidden rounded-lg border bg-canvas p-3 text-left transition-colors duration-150 hover:border-dim/60 disabled:cursor-default '+(mine===i?'border-dim/60':'border-line')}>
+                      {total>0 && <div className="absolute inset-y-0 left-0 bg-ink/10" style={{width:pc+'%'}}/>}
                       <div className="relative flex items-center justify-between gap-2 text-xs">
-                        <span className="flex items-center gap-2 font-medium text-ink dark:text-zinc-100">
+                        <span className="flex items-center gap-2 font-medium text-ink">
                           {mine===i
-                            ? <svg className="h-3.5 w-3.5 text-zinc-600 shrink-0" strokeWidth={1.5} viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                            ? <svg className="h-3.5 w-3.5 text-inksoft shrink-0" strokeWidth={1.5} viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
                             : <span className="h-3.5 w-3.5 rounded-full border border-dim shrink-0"/>}
                           {o}
                         </span>
-                        {total>0 && <span className="font-mono text-xs text-inksoft shrink-0">{pc}%</span>}
+                        {total>0 && <span className="font-mono text-xs text-inksoft shrink-0">{count} suara</span>}
                       </div>
                     </button>
                   )
                 })}
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-line dark:border-zinc-800 flex items-center justify-between text-xs">
-              <span className="text-xs text-dim">Pilihan tunggal</span>
+            <div className="mt-4 pt-3 border-t border-line flex items-center justify-end text-xs">
               {((p.byId ? p.byId === user.id : p.by === user.name) || user.role === 'admin') && (
                 <button onClick={()=>toggleClose(p)} className="inline-flex items-center gap-1 text-xs font-medium text-inksoft hover:text-ink">
                   {p.closed ? <Unlock className="h-3 w-3" strokeWidth={1.5}/> : <Lock className="h-3 w-3" strokeWidth={1.5}/>}
-                  {p.closed?'Buka Kembali':'Kunci Keputusan'}</button>)}
+                  {p.closed?'Buka kembali':'Kunci keputusan'}</button>)}
             </div>
           </div>
         )})}
@@ -96,8 +95,8 @@ export default function Voting() {
 
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
         <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={create} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <h3 className="text-sm font-semibold text-ink dark:text-white">Buat voting</h3>
+        <form onSubmit={create} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
+          <h3 className="text-sm font-semibold text-ink">Buat voting</h3>
           <input required autoFocus value={form.q} onChange={e=>setForm({...form,q:e.target.value})} placeholder="Pertanyaan voting..." className="field !text-sm font-medium"/>
           {form.options.map((o,i)=>(
             <input key={i} value={o} onChange={e=>setForm({...form,options:form.options.map((x,j)=>j===i?e.target.value:x)})} placeholder={'Pilihan '+(i+1)} className="field"/>
@@ -106,9 +105,9 @@ export default function Voting() {
             <button type="button" onClick={()=>setForm({...form,options:[...form.options,'']})} className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:bg-subtle">+ Pilihan</button>
             {form.options.length>2 && <button type="button" onClick={()=>setForm({...form,options:form.options.slice(0,-1)})} className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-dim hover:text-lapangan">− Pilihan</button>}
           </div>
-          <label className="space-y-1 block"><span className="text-xs font-medium text-inksoft">Batas Waktu (opsional)</span>
+          <label className="space-y-1 block"><span className="text-xs font-medium text-inksoft">Batas waktu (opsional)</span>
             <input type="date" value={form.deadline} onChange={e=>setForm({...form,deadline:e.target.value})} className="field font-mono"/></label>
-          <button type="submit" className="btn-dark w-full !py-2">Publikasikan Voting</button>
+          <button type="submit" className="btn-dark w-full !py-2">Publikasikan voting</button>
         </form>
       </div>}
     </div>

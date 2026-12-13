@@ -23,3 +23,24 @@ export function fmtDeadline(iso) {
   if (diff === 1) return 'Besok'
   return fmtDate(iso)
 }
+
+// Timestamp riwayat ala catatan lapangan: "Hari ini 16.05", "Kemarin 09.12",
+// selebihnya "14 Des 16.05" (tahun bila bukan tahun berjalan).
+export function fmtTimestamp(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  const jam = String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0')
+  const hari = new Date(); hari.setHours(0, 0, 0, 0)
+  const selisih = Math.round((hari - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5)
+  if (selisih === 0) return 'Hari ini ' + jam
+  if (selisih === 1) return 'Kemarin ' + jam
+  // Tanggal lokal (bukan UTC dari toISOString) supaya cocok dengan jam lokal
+  // di dekat tengah malam.
+  const lokal = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  return fmtDate(lokal) + ' ' + jam
+}
+
+// Peran tersimpan sebagai admin/member; yang tampil selalu Bahasa Indonesia.
+export function roleLabel(role) {
+  return role === 'admin' ? 'Admin' : 'Anggota'
+}

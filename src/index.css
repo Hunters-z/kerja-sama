@@ -36,6 +36,9 @@
     --zk-accent: 194 65 12;
     --zk-accent-dark: 154 52 18;
     --zk-accent-soft: 253 240 230;
+    --zk-green: 21 128 61; --zk-green-soft: 237 246 239;
+    --zk-gold: 180 83 9; --zk-gold-soft: 251 241 226;
+    --zk-red: 185 28 28; --zk-red-soft: 251 237 237;
   }
   .dark {
     --background: 30 8% 8%;
@@ -67,6 +70,9 @@
     --zk-accent: 251 146 60;
     --zk-accent-dark: 253 186 116;
     --zk-accent-soft: 67 32 7;
+    --zk-green: 134 239 172; --zk-green-soft: 20 45 30;
+    --zk-gold: 252 211 106; --zk-gold-soft: 61 42 12;
+    --zk-red: 252 165 165; --zk-red-soft: 63 24 24;
   }
 }
 @layer base {
@@ -83,9 +89,9 @@
   }
 }
 .card{ @apply bg-card border border-line rounded-xl shadow-hairline; }
-.btn-dark{ @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-white hover:opacity-90 dark:bg-zinc-100 dark:text-zinc-900 transition-colors duration-150 active:scale-[.98]; }
+.btn-dark{ @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-surface hover:opacity-90 transition-colors duration-150 active:scale-[.98]; }
 /* Signature: cap status gaya stempel karet — mono kecil berbingkai tipis,
    hanya untuk status. Bukan pill. */
 .cap{ @apply inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs font-medium leading-4 whitespace-nowrap; }
 .pill{ @apply cap; }
-.field{ @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink placeholder-dim focus:border-lapangan focus:outline-none focus:ring-2 focus:ring-lapangan/25 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white transition-colors duration-150; }
+.field{ @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink placeholder-dim focus:border-lapangan focus:outline-none focus:ring-2 focus:ring-lapangan/25 transition-colors duration-150; }

@@ -22,18 +22,18 @@ export default function Features() {
   }
   return (
     <div className="p-4 md:p-8 max-w-4xl mx-auto">
-      <h1 className="text-xl font-semibold text-ink dark:text-white mb-1">Modul tim</h1>
+      <h1 className="text-xl font-semibold text-ink mb-1">Modul tim</h1>
       <p className="text-inksoft text-[13px] mb-5">{user.role==='admin' ? 'Aktifkan modul yang tim butuhkan, menu muncul otomatis.' : 'Modul aktif di tim Anda, dikelola admin.'}</p>
       <div className="grid md:grid-cols-2 gap-4">
         {CATALOG.map(f=>(
-          <Card key={f.key} className={'p-5 flex gap-4 '+(db.features[f.key]?'ring-2 ring-lapangan/40':'')}>
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-subtle text-inksoft dark:border-zinc-700 dark:bg-zinc-800"><f.icon className="h-[18px] w-[18px]" strokeWidth={1.5}/></div>
+          <Card key={f.key} className="p-5 flex gap-4">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-subtle text-inksoft"><f.icon className="h-[18px] w-[18px]" strokeWidth={1.5}/></div>
             <div className="min-w-0">
               <b className="text-sm">{f.name}</b>
               <p className="text-[13px] text-inksoft mt-0.5">{f.desc}</p>
               <div className="mt-2">
                 {user.role==='admin'
-                  ? <Button onClick={()=>toggle(f.key)} size="sm" variant="ghost" className={'h-8 rounded-lg px-3 text-xs font-medium '+(db.features[f.key]?'bg-green-soft text-green-700 hover:bg-green hover:text-white':'bg-subtle text-inksoft hover:bg-card2')}>{db.features[f.key]?'Aktif, klik untuk matikan':'Nonaktif, klik untuk aktifkan'}</Button>
+                  ? <Button onClick={()=>toggle(f.key)} size="sm" variant="ghost" aria-pressed={!!db.features[f.key]} title={db.features[f.key]?'Klik untuk menonaktifkan modul':'Klik untuk mengaktifkan modul'} className={'h-8 rounded-lg border px-3 text-xs font-medium '+(db.features[f.key]?'border-green/40 bg-green-soft text-green hover:bg-green-soft':'border-line bg-subtle text-inksoft hover:bg-card2')}>{db.features[f.key]?'Aktif':'Nonaktif'}</Button>
                   : <Badge variant={db.features[f.key]?'success':'secondary'}>{db.features[f.key]?'Aktif':'Nonaktif'}</Badge>}
               </div>
             </div>

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 
 const Tabs = TabsPrimitive.Root
 const TabsList = React.forwardRef(({ className, ...props }, ref) => (
-  <TabsPrimitive.List ref={ref} className={cn("inline-flex h-10 items-center justify-center rounded-lg bg-subtle dark:bg-zinc-800 p-1 text-inksoft", className)} {...props} />
+  <TabsPrimitive.List ref={ref} className={cn("inline-flex h-10 items-center justify-center rounded-lg bg-subtle p-1 text-inksoft", className)} {...props} />
 ))
 TabsList.displayName = "TabsList"
 const TabsTrigger = React.forwardRef(({ className, ...props }, ref) => (

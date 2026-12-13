@@ -17,7 +17,7 @@ export default function Reports() {
   }
   return (
     <div className="p-4 md:p-8 max-w-4xl mx-auto">
-      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Laporan</h1>
+      <h1 className="text-xl font-semibold text-ink mb-5">Laporan</h1>
       <form onSubmit={add} className="card p-5 mb-4">
         <h3 className="font-semibold text-sm mb-3">Tulis laporan lapangan</h3>
         <Input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Judul laporan" className="mb-2"/>
@@ -28,7 +28,7 @@ export default function Reports() {
       {teamReports.map(r=>(
         <Card key={r.id} className="p-5 mb-3">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-zinc-800 text-white grid place-items-center text-xs font-semibold">{db.users.find(u=>u.id===r.userId)?.name.slice(0,2).toUpperCase()}</div>
+            <div className="w-8 h-8 rounded-full bg-ink text-surface grid place-items-center text-xs font-semibold">{db.users.find(u=>u.id===r.userId)?.name.slice(0,2).toUpperCase()}</div>
             <b className="text-sm">{r.title}</b>
             <span className="ml-auto text-xs text-inksoft">{new Date(r.at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>
           </div>

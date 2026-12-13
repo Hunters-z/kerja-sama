@@ -138,10 +138,10 @@ export default function AttendanceMod() {
   const displayName = a => nameById[a.userId] || db.users.find(u=>u.id===a.userId)?.name || a.userId
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto">
-      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Absen hadir</h1>
+      <h1 className="text-xl font-semibold text-ink mb-5">Absen hadir</h1>
       <Card className="p-6 text-center mb-4">
         <div className="text-inksoft text-[13px]">{attLoading ? 'Memuat daftar hadir online…' : mine ? (mine.out ? `Absensi hari ini lengkap (masuk: ${methodLabel(mine.methodIn)||'—'}, pulang: ${methodLabel(mine.methodOut)||'—'})` : `Masuk ${new Date(mine.in).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})} (${methodLabel(mine.methodIn)||'—'}) — tinggal absen pulang`) : 'Belum absen hari ini'}</div>
-        {attError && <p className="text-xs text-red-600 dark:text-red-400 mt-2">{attError}</p>}
+        {attError && <p className="text-xs text-red mt-2">{attError}</p>}
         {!verifying ? (
           <Button onClick={()=>{ setVerifying(true); setErr(''); setPw('') }} disabled={attLoading || !!(mine&&mine.out)} className="w-full h-12 mt-3 text-sm">
             {mine ? (mine.out ? 'Selesai' : 'Absen pulang') : 'Absen masuk'}
@@ -157,10 +157,10 @@ export default function AttendanceMod() {
             <div className="flex items-center gap-2 my-3"><span className="h-px flex-1 bg-line"/><span className="text-xs text-inksoft">atau kata sandi</span><span className="h-px flex-1 bg-line"/></div>
             <input type="password" value={pw} onChange={e=>setPw(e.target.value)}
               onKeyDown={e=>{ if(e.key==='Enter') verifyPassword() }}
-              placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-lg border border-line bg-white dark:bg-zinc-900 text-sm outline-none" />
+              placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-lg border border-line bg-white text-sm outline-none" />
             <Button onClick={verifyPassword} disabled={busy} variant="outline" className="w-full h-11 mt-2 text-sm">Verifikasi dengan kata sandi</Button>
-            {err && <p className="text-xs text-red-600 dark:text-red-400 mt-2">{err}</p>}
-            <button onClick={()=>{ setVerifying(false); setErr(''); setPw('') }} className="w-full mt-2 text-xs text-inksoft hover:text-zinc-800 font-semibold py-1">Batal</button>
+            {err && <p className="text-xs text-red mt-2">{err}</p>}
+            <button onClick={()=>{ setVerifying(false); setErr(''); setPw('') }} className="w-full mt-2 text-xs text-inksoft hover:text-ink font-semibold py-1">Batal</button>
           </div>
         )}
       </Card>

@@ -126,35 +126,35 @@ export default function Login() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr]">
       {/* Panel kiri: pratinjau papan tugas (data contoh) */}
-      <div className="hidden lg:flex flex-col justify-between bg-zinc-900 dark:bg-zinc-950 text-white p-10 border-r border-zinc-800">
-        <div className="flex items-center gap-2"><img src="/icon-192.png" alt="Kerja Sama" className="h-9 w-9 rounded-lg bg-white object-cover ring-1 ring-zinc-700" /><div className="font-disp font-semibold text-2xl">Kerja<span className="text-zinc-500">Sama</span></div></div>
+      <div className="hidden lg:flex flex-col justify-between bg-stone-900 text-stone-100 p-10 border-r border-stone-800">
+        <div className="flex items-center gap-2"><img src="/icon-192.png" alt="Kerja Sama" className="h-9 w-9 rounded-lg bg-white object-cover ring-1 ring-stone-700" /><div className="font-disp font-semibold text-2xl">Kerja <span className="text-stone-400">Sama</span></div></div>
         <div>
           <h1 className="font-disp text-4xl font-semibold leading-tight">Tugas, tenggat, dan laporan tim lapangan dalam satu papan.</h1>
-          <p className="text-zinc-400 mt-4 max-w-md text-sm leading-relaxed">Untuk mandor, surveior, dan anggota tim: siapa mengerjakan apa, kapan tenggatnya, dan laporan apa yang sudah masuk.</p>
+          <p className="text-dim mt-4 max-w-md text-sm leading-relaxed">Untuk mandor, surveior, dan anggota tim: siapa mengerjakan apa, kapan tenggatnya, dan laporan apa yang sudah masuk.</p>
         </div>
-        <div className="rounded-xl border border-zinc-700 bg-zinc-800/60">
-          <div className="flex items-center justify-between border-b border-zinc-700 px-4 py-3">
+        <div className="rounded-xl border border-stone-700 bg-stone-800/60">
+          <div className="flex items-center justify-between border-b border-stone-700 px-4 py-3">
             <span className="text-sm font-medium">Papan tugas hari ini</span>
-            <span className="font-mono text-xs text-zinc-400">contoh</span>
+            <span className="font-mono text-xs text-dim">contoh</span>
           </div>
-          <div className="divide-y divide-zinc-700/70">
+          <div className="divide-y divide-stone-700/70">
             <BoardRow title="Survey lokasi proyek Cibinong" meta="Budi · Operasional" date="Besok" cap="Dikerjakan" tone="border-orange-300/60 text-orange-200" />
-            <BoardRow title="Kirim laporan mingguan" meta="Budi · Operasional" date="Hari ini" cap="Belum mulai" tone="border-zinc-500 text-zinc-300" urgent />
+            <BoardRow title="Kirim laporan mingguan" meta="Budi · Operasional" date="Hari ini" cap="Belum mulai" tone="border-stone-500 text-stone-300" urgent />
             <BoardRow title="Sinkronisasi data sensor" meta="Admin · Proyek demo" date="Kemarin" cap="Selesai" tone="border-green-300/50 text-green-200" />
           </div>
-          <div className="flex items-center justify-between px-4 py-3 text-xs text-zinc-400">
+          <div className="flex items-center justify-between px-4 py-3 text-xs text-dim">
             <span>Progres tim</span>
-            <span className="font-mono text-zinc-200">1 dari 3 selesai</span>
+            <span className="font-mono text-stone-200">1 dari 3 selesai</span>
           </div>
         </div>
       </div>
       {/* Panel kanan: form */}
-      <div className="flex flex-col items-center justify-center p-6 bg-canvas dark:bg-zinc-950">
+      <div className="flex flex-col items-center justify-center p-6 bg-canvas">
         <div className="w-full max-w-sm">
-          <div className="flex items-center gap-2 mb-4 lg:hidden"><img src="/icon-192.png" alt="Kerja Sama" className="h-8 w-8 rounded-lg bg-white object-cover ring-1 ring-line dark:ring-zinc-700" /><div className="font-disp font-semibold text-xl text-ink dark:text-white">Kerja<span className="text-zinc-500">Sama</span></div></div>
+          <div className="flex items-center gap-2 mb-4 lg:hidden"><img src="/icon-192.png" alt="Kerja Sama" className="h-8 w-8 rounded-lg bg-white object-cover ring-1 ring-line" /><div className="font-disp font-semibold text-xl text-ink">Kerja <span className="text-dim">Sama</span></div></div>
           {view !== 'auth' ? (
             <div className="space-y-3">
-              <h1 className="font-disp text-xl font-semibold text-ink dark:text-white">{view === 'forgot' ? 'Lupa kata sandi' : 'Kirim ulang email konfirmasi'}</h1>
+              <h1 className="font-disp text-xl font-semibold text-ink">{view === 'forgot' ? 'Lupa kata sandi' : 'Kirim ulang email konfirmasi'}</h1>
               <p className="text-[13px] text-inksoft">{view === 'forgot' ? 'Masukkan email akun Anda. Kami kirim link untuk membuat kata sandi baru.' : 'Masukkan email yang dipakai saat daftar. Kami kirim ulang link konfirmasinya.'}</p>
               {err && <div className="text-[13px] font-medium text-red bg-red-soft border border-red/30 p-3 rounded-lg">{err}</div>}
               {info && <div className="text-[13px] font-medium text-green-700 bg-green-50 border border-green/30 p-3 rounded-lg">{info}</div>}
@@ -162,7 +162,7 @@ export default function Login() {
                 <Field label="Email" type="email" value={resetEmail} onChange={setResetEmail} />
                 <Button type="submit" className="w-full h-12" disabled={resetBusy}>{resetBusy ? 'Mengirim…' : view === 'forgot' ? 'Kirim link reset' : 'Kirim ulang'}</Button>
               </form>
-              <button type="button" onClick={() => { setErr(''); setInfo(''); setView('auth') }} className="w-full text-xs text-inksoft hover:text-zinc-800 font-medium py-1">Kembali masuk</button>
+              <button type="button" onClick={() => { setErr(''); setInfo(''); setView('auth') }} className="w-full text-xs text-inksoft hover:text-ink font-medium py-1">Kembali masuk</button>
             </div>
           ) : (
           <Tabs defaultValue="login">
@@ -183,8 +183,8 @@ export default function Login() {
                 <Button type="submit" className="w-full h-12">Masuk</Button>
                 {sbMode && (
                   <div className="pt-1 space-y-1">
-                    <button type="button" onClick={() => { setErr(''); setInfo(''); setView('forgot') }} className="w-full text-xs text-inksoft hover:text-zinc-800 font-medium py-1">Lupa kata sandi?</button>
-                    <button type="button" onClick={() => { setErr(''); setInfo(''); setView('resend') }} className="w-full text-xs text-inksoft hover:text-zinc-800 font-medium py-1">Belum terima email konfirmasi? Kirim ulang</button>
+                    <button type="button" onClick={() => { setErr(''); setInfo(''); setView('forgot') }} className="w-full text-xs text-inksoft hover:text-ink font-medium py-1">Lupa kata sandi?</button>
+                    <button type="button" onClick={() => { setErr(''); setInfo(''); setView('resend') }} className="w-full text-xs text-inksoft hover:text-ink font-medium py-1">Belum terima email konfirmasi? Kirim ulang</button>
                   </div>
                 )}
               </form>
@@ -204,16 +204,16 @@ export default function Login() {
           {view === 'auth' && <div className="flex items-center gap-3 text-xs text-inksoft my-4"><div className="flex-1 border-t border-line"/>atau<div className="flex-1 border-t border-line"/></div>}
           {view === 'auth' && webauthnSupported() && <>
             <Button onClick={fpLogin} variant="outline" className="w-full h-12"><Fingerprint className="h-[18px] w-[18px]" strokeWidth={1.5}/>Masuk dengan fingerprint</Button>
-            <button onClick={fpEnroll} className="w-full mt-2 text-xs text-inksoft hover:text-zinc-800 font-medium py-1">Daftarkan fingerprint di perangkat ini</button>
-            {fpMsg && <p className="text-xs text-center mt-2 font-semibold text-zinc-dark">{fpMsg}</p>}
+            <button onClick={fpEnroll} className="w-full mt-2 text-xs text-inksoft hover:text-ink font-medium py-1">Daftarkan fingerprint di perangkat ini</button>
+            {fpMsg && <p className="text-xs text-center mt-2 font-semibold text-ink">{fpMsg}</p>}
           </>}
           {view === 'auth' && (isSupabaseMode() ? (
             <p className="mt-6 text-xs leading-relaxed text-inksoft">
               Masuk dengan email atau username + kata sandi. Belum punya akun? Daftar di tab Daftar.
             </p>
           ) : (
-            <div className="mt-6 rounded-lg border border-line bg-surface p-3 text-xs leading-relaxed text-inksoft dark:border-zinc-800 dark:bg-zinc-900">
-              Mode demo di perangkat ini: <span className="font-mono text-ink dark:text-zinc-100">admin / admin123</span> · <span className="font-mono text-ink dark:text-zinc-100">budi / budi123</span>.
+            <div className="mt-6 rounded-lg border border-line bg-surface p-3 text-xs leading-relaxed text-inksoft">
+              Mode demo di perangkat ini: <span className="font-mono text-ink">admin / admin123</span> · <span className="font-mono text-ink">budi / budi123</span>.
               Data hanya tersimpan di browser ini — jangan dipakai untuk tim nyata di perangkat bersama.
             </div>
           ))}
@@ -226,9 +226,9 @@ function BoardRow({title, meta, date, cap, tone, urgent}) {
   return <div className="flex items-center gap-3 px-4 py-3">
     <div className="min-w-0 flex-1">
       <div className="truncate text-sm font-medium">{title}</div>
-      <div className="mt-0.5 text-xs text-zinc-400">{meta}</div>
+      <div className="mt-0.5 text-xs text-dim">{meta}</div>
     </div>
-    <span className={'hidden font-mono text-xs sm:inline ' + (urgent ? 'text-orange-300' : 'text-zinc-400')}>{date}</span>
+    <span className={'hidden font-mono text-xs sm:inline ' + (urgent ? 'text-orange-300' : 'text-dim')}>{date}</span>
     <span className={'cap ' + tone}>{cap}</span>
   </div>
 }

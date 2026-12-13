@@ -17,7 +17,7 @@ export default function Announcements() {
   }
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto">
-      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Pengumuman</h1>
+      <h1 className="text-xl font-semibold text-ink mb-5">Pengumuman</h1>
       {user.role==='admin' && (
         <form onSubmit={post} className="card p-5 mb-4 flex gap-2">
           <Input required value={text} onChange={e=>setText(e.target.value)} placeholder="Tulis pengumuman untuk tim…" className="flex-1"/>
@@ -27,7 +27,7 @@ export default function Announcements() {
       {teamAnn.length===0 && <p className="text-inksoft text-[13px]">Belum ada pengumuman.</p>}
       {teamAnn.map(a=>(
         <Card key={a.id} className="p-5 mb-3 flex gap-3">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-subtle text-inksoft dark:border-zinc-700 dark:bg-zinc-800"><Megaphone className="h-4 w-4" strokeWidth={1.5}/></span>
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-subtle text-inksoft"><Megaphone className="h-4 w-4" strokeWidth={1.5}/></span>
           <div><b className="text-sm">{a.by}</b> <span className="text-xs text-inksoft">· {new Date(a.at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>
           <p className="text-sm mt-1">{a.text}</p></div>
         </Card>

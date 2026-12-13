@@ -4,13 +4,14 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { supabase, getCurrentUser, seedDemoData, repairDemoAssignees, isSupabaseMode } from '@/lib/supabase'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
 import { fmtDeadline } from '@/lib/format.js'
+import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Card } from '@/components/ui/card.jsx'
 import { ArrowRight, BellRing, Vote, FolderKanban, FileText, FilePlus, Pin, Users, PlusCircle, Clock } from 'lucide-react'
 
 // Signature: cap status gaya stempel karet — mono kecil berbingkai tipis, hanya untuk status.
 export function StatusPill({ s }) {
   const map = {
-    'To Do': 'border-line bg-surface text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
+    'To Do': 'border-line bg-surface text-inksoft',
     'On Progress': 'border-lapangan/50 bg-lapangan-soft text-lapangan-dark',
     'Review': 'border-gold/50 bg-gold-soft text-gold',
     'Done': 'border-green/40 bg-green-soft text-green',
@@ -19,18 +20,9 @@ export function StatusPill({ s }) {
   return <span className={'cap ' + (map[s] || map['To Do'])}>{label[s] || s}</span>
 }
 export function PriorityDot({ p }) {
-  const c = { 'Tinggi': 'bg-lapangan', 'Sedang': 'bg-amber-600', 'Rendah': 'bg-zinc-400' }
-  return <span className={'h-1.5 w-1.5 rounded-full ' + (c[p] || 'bg-zinc-400')} title={'Prioritas ' + (p || 'Sedang')} />
+  const c = { 'Tinggi': 'bg-lapangan', 'Sedang': 'bg-amber-600', 'Rendah': 'bg-dim/60' }
+  return <span className={'h-1.5 w-1.5 rounded-full ' + (c[p] || 'bg-dim/60')} title={'Prioritas ' + (p || 'Sedang')} />
 }
-export function taskPct(t) {
-  if (!t) return 0
-  if (t.status === 'Done') return 100
-  if (t.subtasks?.length) return Math.round(t.subtasks.filter(s => s.done).length / t.subtasks.length * 100)
-  if (t.status === 'Review') return 75
-  if (t.status === 'On Progress') return 40
-  return 0
-}
-const pct = t => taskPct(t)
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -123,7 +115,7 @@ export default function Dashboard() {
     setSeeding(false)
   }
 
-  if (loading) return <div className="p-8 text-sm text-zinc-400">Memuat papan tim…</div>
+  if (loading) return <div className="p-8 text-sm text-dim">Memuat papan tim…</div>
 
   const saveNote = e => {
     e.preventDefault()
@@ -162,16 +154,16 @@ export default function Dashboard() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center space-y-4 max-w-md px-4">
-          <div className="mx-auto w-16 h-16 rounded-full bg-subtle dark:bg-zinc-800 border border-line dark:border-zinc-700 flex items-center justify-center">
-            <Users className="w-8 h-8 text-zinc-600 dark:text-zinc-300" strokeWidth={1.5} />
+          <div className="mx-auto w-16 h-16 rounded-full bg-subtle border border-line flex items-center justify-center">
+            <Users className="w-8 h-8 text-inksoft" strokeWidth={1.5} />
           </div>
-          <h2 className="text-xl font-semibold text-ink dark:text-white">Masuk untuk membuka papan tim</h2>
-          <p className="text-sm text-inksoft dark:text-zinc-400">
+          <h2 className="text-xl font-semibold text-ink">Masuk untuk membuka papan tim</h2>
+          <p className="text-sm text-inksoft">
             Tugas, tenggat, dan laporan tim ada di dalam. Masuk atau daftar untuk membukanya.
           </p>
           <button
             onClick={() => navigate('/login')}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-ink dark:bg-zinc-100 hover:opacity-90 dark:text-zinc-900 text-white dark:text-zinc-900 text-sm font-medium transition"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-ink hover:opacity-90 text-surface text-sm font-medium transition-colors duration-150"
           >
             <PlusCircle className="w-4 h-4" strokeWidth={2} />
             Masuk
@@ -187,8 +179,7 @@ export default function Dashboard() {
   const upcoming = tasks.filter(t => t.deadline && t.deadline > today && t.deadline <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) && t.status !== 'Done')
   const pinned = tasks.filter(t => t.pinned && t.status !== 'Done')
   const done = tasks.filter(t => t.status === 'Done').length
-  const wsum = tasks.reduce((a, t) => a + taskPct(t), 0)
-  const overall = tasks.length ? Math.round(wsum / tasks.length) : 0
+  const overall = teamPct(tasks)
   const dateStr = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
   const nameOf = id => users.find(u => u.id === id)?.name || 'Belum ada PIC'
 
@@ -204,16 +195,16 @@ export default function Dashboard() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs text-dim mb-1">{dateStr}</p>
-          <h1 className="text-2xl font-semibold text-ink dark:text-white">Fokus hari ini</h1>
-          <p className="mt-1 text-sm text-inksoft dark:text-zinc-400">
-            {team?.name || 'Ruang kerja'} · {due.length} tenggat hari ini atau lewat · {done} dari {tasks.length} tugas selesai
+          <h1 className="text-2xl font-semibold text-ink">Fokus hari ini</h1>
+          <p className="mt-1 text-sm text-inksoft">
+            {team?.name || 'Ruang kerja'} · {due.length} tenggat hari ini atau lewat
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button onClick={() => navigate('/proyek')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 transition-colors duration-150">
+          <button onClick={() => navigate('/proyek')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors duration-150">
             <FolderKanban className="h-4 w-4 text-inksoft" strokeWidth={1.5} />Proyek
           </button>
-          <button onClick={() => navigate('/dokumen?new=1')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 transition-colors duration-150">
+          <button onClick={() => navigate('/dokumen?new=1')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors duration-150">
             <FileText className="h-4 w-4 text-inksoft" strokeWidth={1.5} />Catatan baru
           </button>
         </div>
@@ -221,51 +212,51 @@ export default function Dashboard() {
 
       {/* Papan Fokus hari ini: satu blok utama yang membawa warna */}
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-line px-5 py-3 dark:border-zinc-800">
-          <span className="text-sm font-semibold text-ink dark:text-white">Papan hari ini</span>
-          <span className="font-mono text-xs text-dim">{done}/{tasks.length} selesai</span>
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <span className="text-sm font-semibold text-ink">Papan hari ini</span>
         </div>
         {tasks.length === 0 ? (
           <div className="p-6 text-center">
-            <p className="text-sm font-semibold text-ink dark:text-white">Belum ada tugas di tim ini</p>
-            <p className="mt-1 text-[13px] text-inksoft dark:text-zinc-400">Mulai dengan membuat tugas pertama{supabaseMode ? ', atau muat data demo' : ''}.</p>
+            <p className="text-sm font-semibold text-ink">Belum ada tugas di tim ini</p>
+            <p className="mt-1 text-[13px] text-inksoft">Mulai dengan membuat tugas pertama{supabaseMode ? ', atau muat data demo' : ''}.</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button onClick={() => navigate('/tugas?new=1')} className="rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 dark:bg-zinc-100 dark:text-zinc-900 transition-colors duration-150">Buat tugas pertama</button>
-              {supabaseMode && <button onClick={seedNow} disabled={seeding} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-ink hover:bg-subtle disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 transition-colors duration-150">{seeding ? 'Memuat…' : 'Muat data demo'}</button>}
+              <button onClick={() => navigate('/tugas?new=1')} className="rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-surface hover:opacity-90 transition-colors duration-150">Buat tugas pertama</button>
+              {supabaseMode && <button onClick={seedNow} disabled={seeding} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-ink hover:bg-subtle disabled:opacity-50 transition-colors duration-150">{seeding ? 'Memuat…' : 'Muat data demo'}</button>}
             </div>
           </div>
         ) : (
           <div className="grid lg:grid-cols-3">
-            <div className="p-5 lg:col-span-2 lg:border-r lg:border-line dark:lg:border-zinc-800">
+            <div className="p-5 lg:col-span-2 lg:border-r lg:border-line">
               <p className="text-xs font-medium text-dim">Fokus utama</p>
               {focusTask && <>
-                <h2 className="mt-2 text-xl font-semibold leading-snug text-ink dark:text-white">{focusTask.title}</h2>
-                <p className="mt-1 text-sm text-inksoft dark:text-zinc-400">{focusTask.note || 'Tugas prioritas yang sedang dikerjakan tim.'}</p>
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4 text-[13px] text-inksoft dark:border-zinc-800">
-                  <span>PIC <span className="font-medium text-ink dark:text-zinc-100">{nameOf(focusTask.assignee)}</span></span>
+                <h2 className="mt-2 text-xl font-semibold leading-snug text-ink">{focusTask.title}</h2>
+                <p className="mt-1 text-sm text-inksoft">{focusTask.note || 'Tugas prioritas yang sedang dikerjakan tim.'}</p>
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4 text-[13px] text-inksoft">
+                  <span>PIC <span className="font-medium text-ink">{nameOf(focusTask.assignee)}</span></span>
                   <span>{focusTask.project || 'Operasional'}</span>
                   <span className={'font-mono text-xs ' + (focusTask.deadline && focusTask.deadline <= today && focusTask.status !== 'Done' ? 'font-medium text-lapangan' : '')}>
-                    Tenggat {fmtDeadline(focusTask.deadline)}
+                    {['Hari ini','Besok'].includes(fmtDeadline(focusTask.deadline)) ? 'Tenggat ' + fmtDeadline(focusTask.deadline).toLowerCase() : 'Tenggat ' + fmtDeadline(focusTask.deadline)}
                   </span>
                   <span className="ml-auto"><StatusPill s={focusTask.status} /></span>
                 </div>
               </>}
             </div>
-            <div className="border-t border-line p-5 dark:border-zinc-800 lg:border-t-0">
+            <div className="border-t border-line p-5 lg:border-t-0">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-medium text-dim">Progres tim</span>
-                <span className="font-mono text-3xl font-medium text-ink dark:text-white">{overall}%</span>
+                <span className="font-mono text-3xl font-medium text-ink">{overall}%</span>
               </div>
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-                <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{ width: overall + '%' }} />
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-hairline">
+                <div className="h-full rounded-full bg-ink" style={{ width: overall + '%' }} />
               </div>
+              <p className="mt-2 text-xs leading-snug text-dim">{PROGRES_JELAS}. {done} dari {tasks.length} tugas tuntas.</p>
               <dl className="mt-4 space-y-2 text-[13px]">
                 <div className="flex items-center justify-between"><dt className="text-inksoft">Jatuh tempo & hari ini</dt><dd className="font-mono font-medium text-lapangan">{due.length}</dd></div>
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Tenggat 7 hari ke depan</dt><dd className="font-mono text-ink dark:text-zinc-100">{upcoming.length}</dd></div>
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Disematkan</dt><dd className="font-mono text-ink dark:text-zinc-100">{pinned.length}</dd></div>
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Sedang berjalan</dt><dd className="font-mono text-ink dark:text-zinc-100">{tasks.filter(x => x.status === 'On Progress' || x.status === 'Review').length}</dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Tenggat 7 hari ke depan</dt><dd className="font-mono text-ink">{upcoming.length}</dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Disematkan</dt><dd className="font-mono text-ink">{pinned.length}</dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Sedang berjalan</dt><dd className="font-mono text-ink">{tasks.filter(x => x.status === 'On Progress' || x.status === 'Review').length}</dd></div>
               </dl>
-              <button onClick={() => navigate('/tugas')} className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-ink hover:underline dark:text-zinc-100">
+              <button onClick={() => navigate('/tugas')} className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-ink hover:underline">
                 Tinjau semua tugas<ArrowRight className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
@@ -276,39 +267,39 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-8 space-y-4">
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-3 dark:border-zinc-800">
+            <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <div className="flex items-center gap-2">
                 <BellRing className="h-4 w-4 text-inksoft" strokeWidth={1.5} />
-                <h2 className="text-sm font-semibold text-ink dark:text-white">Pengingat dan tenggat lain</h2>
+                <h2 className="text-sm font-semibold text-ink">Pengingat dan tenggat lain</h2>
               </div>
-              <button onClick={() => navigate('/tugas?new=1')} className="text-xs font-medium text-zinc-600 hover:text-zinc-700 dark:text-zinc-400">Tambah pengingat</button>
+              <button onClick={() => navigate('/tugas?new=1')} className="text-xs font-medium text-inksoft hover:text-ink">Tambah pengingat</button>
             </div>
-            <div className="divide-y divide-line dark:divide-zinc-800">
+            <div className="divide-y divide-line">
             {activeReminderList.map(t => (
-              <div key={t.id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-canvas dark:hover:bg-zinc-800/40 transition cursor-default">
+              <div key={t.id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-canvas transition-colors duration-150 cursor-default">
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className={'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ' + (t.pinned ? 'bg-ink dark:bg-zinc-100 border-ink text-white dark:text-zinc-900' : 'border-zinc-300 dark:border-zinc-600')}>
+                  <div className={'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ' + (t.pinned ? 'bg-ink border-ink text-surface' : 'border-line')}>
                     {t.pinned && <Pin className="h-2.5 w-2.5" strokeWidth={2} />}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className={'text-xs sm:text-sm font-medium truncate ' + (t.status === 'Done' ? 'line-through text-dim' : 'text-ink dark:text-zinc-100')}>{t.title}</p>
-                      {t.pinned && <Pin className="h-3 w-3 text-zinc-600 dark:text-zinc-300 shrink-0" strokeWidth={1.5} />}
+                      <p className={'text-xs sm:text-sm font-medium truncate ' + (t.status === 'Done' ? 'line-through text-dim' : 'text-ink')}>{t.title}</p>
+                      {t.pinned && <Pin className="h-3 w-3 text-inksoft shrink-0" strokeWidth={1.5} />}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-inksoft">
                       <span>{t.project || 'Operasional'}</span>
                       <span className={'flex items-center gap-1 font-mono text-xs ' + (t.deadline <= today ? 'text-lapangan' : 'text-inksoft')}>
                         <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />{fmtDeadline(t.deadline)}
                       </span>
-                      <span className="text-dim">• PIC: <span className="text-inksoft dark:text-zinc-300">{nameOf(t.assignee)}</span></span>
+                      <span className="text-dim">• PIC: <span className="text-inksoft">{nameOf(t.assignee)}</span></span>
                       {t.subtasks?.length > 0 && <span className="font-mono text-xs text-inksoft">• {t.subtasks.filter(s => s.done).length}/{t.subtasks.length} langkah</span>}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
                   {t.deadline && t.deadline <= today && <>
-                  <button onClick={() => bumpDeadline(t, 1)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition cursor-pointer">Besok</button>
-                  <button onClick={() => bumpDeadline(t, 3)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition cursor-pointer">+3 hari</button>
+                  <button onClick={() => bumpDeadline(t, 1)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-150 cursor-pointer">Besok</button>
+                  <button onClick={() => bumpDeadline(t, 3)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-150 cursor-pointer">+3 hari</button>
                   </>}
                   <StatusPill s={t.status} />
                 </div>
@@ -323,17 +314,17 @@ export default function Dashboard() {
         <div className="lg:col-span-4 space-y-5">
           <Card className="p-4">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-xs font-semibold text-inksoft dark:text-zinc-400">Catatan dan dokumen</h2>
+              <h2 className="text-xs font-semibold text-inksoft">Catatan dan dokumen</h2>
             </div>
             <div className="space-y-2">
               {docs.slice(0, 4).map(d => (
-                <div key={d.id} className="flex w-full items-center justify-between rounded-lg border border-line bg-canvas p-3 text-left hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/50 transition cursor-default">
+                <div key={d.id} className="flex w-full items-center justify-between rounded-lg border border-line bg-canvas p-3 text-left hover:border-dim/50 transition-colors duration-150 cursor-default">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    <div className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-inksoft">
                       <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </div>
                     <div className="truncate">
-                      <p className="text-xs font-medium text-ink dark:text-zinc-100 truncate">{d.title}</p>
+                      <p className="text-xs font-medium text-ink truncate">{d.title}</p>
                       <p className="text-xs text-dim">{d.category}</p>
                     </div>
                   </div>
@@ -344,7 +335,7 @@ export default function Dashboard() {
             </div>
 
             {/* Quick note: icon toggles to text field */}
-            <div className="mt-3 border-t border-line dark:border-zinc-800 pt-3">
+            <div className="mt-3 border-t border-line pt-3">
               <AnimatePresence mode="wait" initial={false}>
                 {noteOpen ? (
                   <motion.form
@@ -352,7 +343,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0, y: 8, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    transition-colors duration-150={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                     onSubmit={saveNote}
                     className="space-y-2"
                   >
@@ -362,11 +353,11 @@ export default function Dashboard() {
                       onChange={e => setNoteText(e.target.value)}
                       placeholder="Tulis catatan cepat…"
                       rows={3}
-                      className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink placeholder-dim focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white transition"
+                      className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink placeholder-dim focus:border-lapangan focus:outline-none transition-colors duration-150"
                     />
                     <div className="flex items-center gap-2">
-                      <button type="submit" className="rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 transition dark:bg-zinc-100 dark:text-zinc-900">Simpan</button>
-                      <button type="button" onClick={() => { setNoteOpen(false); setNoteText('') }} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:bg-subtle dark:border-zinc-700 dark:text-zinc-300 transition">Batal</button>
+                      <button type="submit" className="rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 transition-colors duration-150">Simpan</button>
+                      <button type="button" onClick={() => { setNoteOpen(false); setNoteText('') }} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:bg-subtle transition-colors duration-150">Batal</button>
                     </div>
                   </motion.form>
                 ) : (
@@ -376,10 +367,10 @@ export default function Dashboard() {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.9 }}
                     whileTap={{ scale: 0.92 }}
-                    transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                    transition-colors duration-150={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
                     onClick={() => setNoteOpen(true)}
                     title="Tambah catatan"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs font-medium text-dim hover:border-zinc-400 hover:text-ink dark:border-zinc-700 dark:hover:text-zinc-200 transition"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs font-medium text-dim hover:border-dim/60 hover:text-ink transition-colors duration-150"
                   >
                     <FilePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>Tambah catatan</span>
@@ -392,18 +383,18 @@ export default function Dashboard() {
           {polls.length > 0 && (() => { const p = polls[polls.length - 1]; const total = Object.keys(p.votes || {}).length; return (
             <Card className="p-4">
               <div className="flex items-center justify-between mb-2">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink dark:text-white"><Vote className="h-3.5 w-3.5 text-inksoft" strokeWidth={1.5} />Keputusan tim</span>
-                <div className="text-xs font-medium text-zinc-600 hover:underline dark:text-zinc-400 cursor-default">Semua</div>
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink"><Vote className="h-3.5 w-3.5 text-inksoft" strokeWidth={1.5} />Keputusan tim</span>
+                <div className="text-xs font-medium text-inksoft hover:underline cursor-default">Semua</div>
               </div>
-              <p className="text-xs font-medium text-ink dark:text-zinc-100 leading-snug mb-3">{p.q}</p>
+              <p className="text-xs font-medium text-ink leading-snug mb-3">{p.q}</p>
               <div className="space-y-1.5">
                 {p.options.map((o, i) => { const count = Object.values(p.votes || {}).filter(v => v === i).length
                   const pc = total ? Math.round(count / total * 100) : 0
-                  return <div key={i} className="relative block w-full overflow-hidden rounded-lg border border-line bg-canvas px-3 py-2 text-left text-xs hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/60 cursor-default">
-                    <div className="absolute inset-y-0 left-0 bg-zinc-500/10" style={{ width: pc + '%' }} />
+                  return <div key={i} className="relative block w-full overflow-hidden rounded-lg border border-line bg-canvas px-3 py-2 text-left text-xs hover:border-dim/50 cursor-default">
+                    <div className="absolute inset-y-0 left-0 bg-ink/10" style={{ width: pc + '%' }} />
                     <div className="relative flex items-center justify-between gap-2">
-                      <span className="font-medium text-ink dark:text-zinc-200 truncate">{o}</span>
-                      <span className="font-mono text-xs text-inksoft">{pc}%</span>
+                      <span className="font-medium text-ink truncate">{o}</span>
+                      <span className="font-mono text-xs text-inksoft">{count} suara</span>
                     </div></div> })}
               </div>
             </Card>

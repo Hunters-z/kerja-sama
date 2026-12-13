@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtDate } from '@/lib/format.js'
-import { taskPct } from './Dashboard.jsx'
+import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Plus, CalendarDays, ListChecks } from 'lucide-react'
 
 export default function Projects() {
@@ -16,11 +16,10 @@ export default function Projects() {
 
   const list = projects.map(p => {
     const pt = tasks.filter(t=>(t.project||'Operasional')===p.name)
-    const wsum = pt.reduce((a,t)=>a+taskPct(t),0)
     return { ...p, tasks:pt, total:pt.length, completed:pt.filter(t=>t.status==='Done').length,
-      percent: pt.length ? Math.round(wsum/pt.length) : 0 }
+      percent: teamPct(pt) }
   })
-  const overall = tasks.length ? Math.round(tasks.reduce((a,t)=>a+taskPct(t),0)/tasks.length) : 0
+  const overall = teamPct(tasks)
 
   const addProject = e => {
     e.preventDefault(); if (!form.name.trim()) return
@@ -38,65 +37,61 @@ export default function Projects() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline">
         <div>
-          <h1 className="text-xl font-semibold text-ink dark:text-white">Proyek dan progres</h1>
-          <p className="text-xs text-inksoft mt-0.5">Persentase penyelesaian dihitung otomatis dari status & langkah kerja tiap tugas.</p>
+          <h1 className="text-xl font-semibold text-ink">Proyek dan progres</h1>
+          <p className="text-[13px] text-inksoft mt-0.5">Persen di halaman ini sama rumusnya dengan dashboard dan sidebar.</p>
         </div>
-        <button onClick={()=>setModal(true)} className="btn-dark self-start sm:self-auto !px-4 !py-2"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Proyek Baru</button>
+        <button onClick={()=>setModal(true)} className="btn-dark self-start sm:self-auto !px-4 !py-2"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Proyek baru</button>
       </div>
 
-      <div className="rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="rounded-xl border border-line bg-surface p-5 shadow-hairline">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-3">
           <div>
-            <span className="text-xs font-semibold text-dim">Akumulasi Seluruh Ruang Kerja</span>
+            <span className="text-[13px] font-semibold text-inksoft">Seluruh ruang kerja</span>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="font-mono text-2xl sm:text-3xl font-semibold text-ink dark:text-white">{overall}%</span>
-              <span className="text-xs text-inksoft">{tasks.filter(t=>t.status==='Done').length} dari {tasks.length} pekerjaan selesai</span>
+              <span className="font-mono text-2xl sm:text-3xl font-semibold text-ink">{overall}%</span>
+              <span className="text-[13px] text-inksoft">{tasks.filter(t=>t.status==='Done').length} dari {tasks.length} pekerjaan tuntas</span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="cap border-green/40 bg-green-soft text-green">{tasks.filter(t=>t.status==='Done').length} selesai</span>
-            <span className="cap border-lapangan/50 bg-lapangan-soft text-lapangan-dark">{tasks.filter(t=>t.status==='On Progress'||t.status==='Review').length} berjalan</span>
-            <span className="cap border-line bg-surface text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{tasks.filter(t=>t.status==='To Do').length} belum mulai</span>
-          </div>
+          <p className="max-w-xs text-xs leading-snug text-dim">{PROGRES_JELAS}, bukan hanya tugas yang sudah tuntas.</p>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-          <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{width:overall+'%'}}/>
+        <div className="h-2 w-full overflow-hidden rounded-full bg-hairline">
+          <div className="h-full rounded-full bg-ink" style={{width:overall+'%'}}/>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {list.map(p=>(
-          <div key={p.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
+          <div key={p.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline">
             <div>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-ink dark:text-white">{p.name}</h3>
+                    <h3 className="text-sm font-semibold text-ink">{p.name}</h3>
                     {p.percent===100 && p.total>0 && <span className="cap border-green/40 bg-green-soft text-green">Tuntas</span>}
                   </div>
-                  <p className="mt-0.5 text-xs text-inksoft dark:text-zinc-400">{p.description}</p>
+                  <p className="mt-0.5 text-xs text-inksoft">{p.description}</p>
                 </div>
-                <span className="font-mono text-base font-semibold text-ink dark:text-white shrink-0">{p.percent}%</span>
+                <span className="font-mono text-base font-semibold text-ink shrink-0">{p.percent}%</span>
               </div>
-              <div className="mt-3 mb-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-                <div className={'h-full rounded-full '+(p.percent===100 && p.total>0?'bg-green-700':'bg-ink dark:bg-zinc-100')} style={{width:p.percent+'%'}}/>
+              <div className="mt-3 mb-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline">
+                <div className={'h-full rounded-full '+(p.percent===100 && p.total>0?'bg-green-700':'bg-ink')} style={{width:p.percent+'%'}}/>
               </div>
               <div className="flex items-center justify-between text-xs text-inksoft mb-4">
-                <span className="font-mono">{p.completed}/{p.total} pekerjaan selesai</span>
+                <span><span className="font-mono">{p.completed}/{p.total}</span> tuntas · persen termasuk langkah tugas</span>
                 {p.deadline ? <span className="flex items-center gap-1 font-mono text-xs text-dim"><CalendarDays className="h-3.5 w-3.5" strokeWidth={1.5}/>{fmtDate(p.deadline)}</span> : <span/>}
               </div>
-              <div className="border-t border-line pt-3 dark:border-zinc-800">
+              <div className="border-t border-line pt-3">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-dim">Daftar Pekerjaan</span>
-                  <button onClick={()=>delProject(p)} className="text-xs font-medium text-dim hover:text-lapangan">Hapus Proyek</button>
+                  <span className="text-[13px] font-semibold text-inksoft">Daftar pekerjaan</span>
+                  <button onClick={()=>delProject(p)} className="text-xs font-medium text-dim hover:text-lapangan">Hapus proyek</button>
                 </div>
                 <div className="space-y-1.5">
                   {p.tasks.map(t=>(
-                    <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-canvas dark:hover:bg-zinc-800/50">
-                      <span className={'text-xs truncate '+(t.status==='Done'?'line-through text-dim':'text-ink dark:text-zinc-200')}>{t.title}</span>
-                      <span className="font-mono text-xs text-dim shrink-0">{taskPct(t)}%</span>
+                    <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-canvas">
+                      <span className={'text-xs truncate '+(t.status==='Done'?'line-through text-dim':'text-ink')}>{t.title}</span>
+                      {t.status!=='Done' && <span className="font-mono text-xs text-dim shrink-0" title="Progres tugas ini, termasuk langkahnya">{taskPct(t)}%</span>}
                     </div>
                   ))}
                   {p.tasks.length===0 && <p className="py-3 text-center text-xs text-dim">Belum ada pekerjaan di proyek ini.</p>}
@@ -111,13 +106,13 @@ export default function Projects() {
 
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
         <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={addProject} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <h3 className="text-sm font-semibold text-ink dark:text-white">Proyek baru</h3>
+        <form onSubmit={addProject} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
+          <h3 className="text-sm font-semibold text-ink">Proyek baru</h3>
           <input required autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Nama proyek..." className="field !text-sm font-medium"/>
           <textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})} rows={2} placeholder="Deskripsi singkat..." className="field"/>
-          <label className="space-y-1 block"><span className="text-xs font-medium text-inksoft">Tenggat Proyek</span>
+          <label className="space-y-1 block"><span className="text-xs font-medium text-inksoft">Tenggat proyek</span>
             <input type="date" value={form.deadline} onChange={e=>setForm({...form,deadline:e.target.value})} className="field font-mono"/></label>
-          <button type="submit" className="btn-dark w-full !py-2">Buat Proyek</button>
+          <button type="submit" className="btn-dark w-full !py-2">Buat proyek</button>
         </form>
       </div>}
     </div>

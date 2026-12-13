@@ -18,7 +18,7 @@ export default function InventoryMod() {
   const adj = (id, d) => { const next={...db, inventory:db.inventory.map(i=>i.id===id?{...i,qty:Math.max(0,i.qty+d)}:i)}; saveDB(next); setDb(next) }
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto">
-      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Inventori lapangan</h1>
+      <h1 className="text-xl font-semibold text-ink mb-5">Inventori lapangan</h1>
       <form onSubmit={add} className="card p-5 mb-4 flex flex-wrap gap-2 items-end">
         <div className="flex flex-col gap-1"><Label>Barang</Label>
           <Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} className="w-56" placeholder="mis. Drone, GPS, Tenda"/></div>
@@ -34,7 +34,7 @@ export default function InventoryMod() {
             <div className="ml-auto flex items-center gap-2">
               <Button onClick={()=>adj(i.id,-1)} variant="outline" size="icon" className="w-7 h-7 rounded-lg">−</Button>
               <span className="w-10 text-center font-mono font-medium">{i.qty}</span>
-              <Button onClick={()=>adj(i.id,1)} size="icon" className="w-7 h-7 rounded-lg bg-zinc-soft text-zinc-dark hover:bg-lapangan hover:text-white shadow-none">+</Button>
+              <Button onClick={()=>adj(i.id,1)} size="icon" className="w-7 h-7 rounded-lg bg-subtle text-ink hover:bg-lapangan hover:text-white shadow-none">+</Button>
             </div>
           </div>
         ))}

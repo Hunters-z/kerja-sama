@@ -1,24 +1,25 @@
 import { NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { currentUser, logout, loadDB, saveDB, logAct } from '@/lib/db.js'
-import { fmtDate } from '@/lib/format.js'
+import { fmtDate, roleLabel } from '@/lib/format.js'
+import { teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { logout as sbLogout, isSupabaseMode } from '@/lib/supabase'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  LayoutDashboard, ListChecks, FileText, Users, Megaphone, Clock, Package,
+  Home, CalendarDays, ListChecks, FileText, Users, Megaphone, Clock, Package,
   Wallet, MessagesSquare, Puzzle, Plus, Search, PanelLeft, X, Menu, Moon, Sun,
-  FolderKanban, Vote, BellPlus, LayoutGrid, ChevronRight,
+  FolderKanban, Vote, BellPlus, Settings,
 } from 'lucide-react'
 
 const baseNav = [
-  { to:'/', icon:LayoutDashboard, name:'Beranda' },
+  { to:'/', icon:Home, name:'Beranda' },
   { to:'/tugas', icon:ListChecks, name:'Tugas & tenggat' },
   { to:'/proyek', icon:FolderKanban, name:'Proyek & progres' },
   { to:'/dokumen', icon:FileText, name:'Dokumen' },
   { to:'/voting', icon:Vote, name:'Voting' },
   { to:'/laporan', icon:FileText, name:'Laporan' },
   { to:'/tim', icon:Users, name:'Tim' },
-  { to:'/lainnya', icon:LayoutGrid, name:'Kalender & lainnya' },
+  { to:'/lainnya', icon:CalendarDays, name:'Kalender & lainnya' },
 ]
 const moduleNav = [
   { key:'announcements', to:'/pengumuman', icon:Megaphone, name:'Pengumuman' },
@@ -30,14 +31,14 @@ const moduleNav = [
 const bottomPaths = ['/', '/tugas', '/proyek', '/chat']
 
 const DOC_TEMPLATES = [
-  { icon:'users', name:'Catatan Rapat & Tindak Lanjut', category:'Rapat & Koordinasi',
-    blocks:[{type:'h1',content:'Agenda & Peserta Rapat'},{type:'paragraph',content:'Tuliskan konteks singkat dan tujuan utama pertemuan.'},{type:'h2',content:'Poin Keputusan & Tindak Lanjut'},{type:'todo',checked:false,content:'Tindak lanjut 1 — PIC & Tenggat'},{type:'todo',checked:false,content:'Tindak lanjut 2 — PIC & Tenggat'}] },
-  { icon:'book-open', name:'SOP & Panduan Kerja', category:'Operasional',
-    blocks:[{type:'h1',content:'Tujuan & Ruang Lingkup'},{type:'callout',content:'Pastikan setiap tahapan dilakukan berurutan.'},{type:'h2',content:'Langkah Pelaksanaan'},{type:'todo',checked:false,content:'Tahap persiapan'},{type:'todo',checked:false,content:'Tahap eksekusi & dokumentasi'}] },
-  { icon:'target', name:'Ringkasan Proyek (Brief)', category:'Proyek',
-    blocks:[{type:'h1',content:'Latar Belakang & Sasaran'},{type:'paragraph',content:'Masalah yang diselesaikan dan hasil akhir yang diharapkan.'},{type:'h2',content:'Milestones'},{type:'bullet',content:'Minggu 1: Perencanaan'},{type:'bullet',content:'Minggu 2: Implementasi'}] },
-  { icon:'check-square', name:'Daftar Periksa Harian', category:'Pribadi',
-    blocks:[{type:'h1',content:'Prioritas Utama Hari Ini'},{type:'todo',checked:false,content:'Selesaikan pekerjaan paling krusial'},{type:'todo',checked:false,content:'Tinjau pesan masuk & tindak lanjuti'}] },
+  { icon:'users', name:'Catatan rapat dan tindak lanjut', category:'Rapat & Koordinasi',
+    blocks:[{type:'h1',content:'Agenda dan peserta rapat'},{type:'paragraph',content:'Tuliskan konteks singkat dan tujuan utama pertemuan.'},{type:'h2',content:'Poin keputusan dan tindak lanjut'},{type:'todo',checked:false,content:'Tindak lanjut 1 — PIC dan tenggat'},{type:'todo',checked:false,content:'Tindak lanjut 2 — PIC dan tenggat'}] },
+  { icon:'book-open', name:'SOP dan panduan kerja', category:'Operasional',
+    blocks:[{type:'h1',content:'Tujuan dan ruang lingkup'},{type:'callout',content:'Pastikan setiap tahapan dilakukan berurutan.'},{type:'h2',content:'Langkah pelaksanaan'},{type:'todo',checked:false,content:'Tahap persiapan'},{type:'todo',checked:false,content:'Tahap eksekusi dan dokumentasi'}] },
+  { icon:'target', name:'Ringkasan proyek', category:'Proyek',
+    blocks:[{type:'h1',content:'Latar belakang dan sasaran'},{type:'paragraph',content:'Masalah yang diselesaikan dan hasil akhir yang diharapkan.'},{type:'h2',content:'Milestones'},{type:'bullet',content:'Minggu 1: Perencanaan'},{type:'bullet',content:'Minggu 2: Implementasi'}] },
+  { icon:'check-square', name:'Daftar periksa harian', category:'Pribadi',
+    blocks:[{type:'h1',content:'Prioritas utama hari ini'},{type:'todo',checked:false,content:'Selesaikan pekerjaan paling krusial'},{type:'todo',checked:false,content:'Tinjau pesan masuk dan tindak lanjuti'}] },
 ]
 
 export { DOC_TEMPLATES }
@@ -56,6 +57,7 @@ export default function Shell() {
   const [quickOpen, setQuickOpen] = useState(false)
   const searchRef = useRef(null)
   const [, force] = useState(0)
+  const [toast, setToast] = useState('')
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -71,6 +73,16 @@ export default function Shell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   useEffect(() => { if (searchOpen) setTimeout(()=>searchRef.current?.focus(), 50) }, [searchOpen])
+  useEffect(() => {
+    let t
+    const onToast = e => { setToast(e.detail); clearTimeout(t); t = setTimeout(()=>setToast(''), 4500) }
+    const onDark = () => setDark(localStorage.getItem('zk_dark') === '1')
+    const onFeat = () => force(v=>v+1)
+    window.addEventListener('zk-toast', onToast)
+    window.addEventListener('zk-dark-changed', onDark)
+    window.addEventListener('zk-features-changed', onFeat)
+    return () => { clearTimeout(t); window.removeEventListener('zk-toast', onToast); window.removeEventListener('zk-dark-changed', onDark); window.removeEventListener('zk-features-changed', onFeat) }
+  }, [])
 
   // Jangan pernah blank: bila user tidak ketemu (mis. sesi tidak konsisten),
   // arahkan ke login — Guard sudah menjaga, ini lapis kedua.
@@ -79,7 +91,7 @@ export default function Shell() {
   const sync = () => force(v=>v+1)
   const db = loadDB()
   const feats = db.features
-  const nav = [...baseNav, ...moduleNav.filter(m=>feats[m.key]), { to:'/fitur', icon:Puzzle, name:'Fitur' }]
+  const nav = [...baseNav, ...moduleNav.filter(m=>feats[m.key]), { to:'/fitur', icon:Puzzle, name:'Fitur' }, { to:'/pengaturan', icon:Settings, name:'Pengaturan' }]
   const pending = db.users.filter(u=>u.status==='pending' && u.teamId===user.teamId).length
   const team = db.teams.find(t=>t.id===user.teamId)
   const teamTasks = db.tasks.filter(t=>t.teamId===user.teamId)
@@ -89,7 +101,7 @@ export default function Shell() {
 
   const badges = {
     '/tugas': openCount, '/chat': unread, '/voting': activePolls,
-    '/tim': pending, '/proyek': teamTasks.length ? Math.round(teamTasks.filter(t=>t.status==='Done').length / teamTasks.length * 100) + '%' : '',
+    '/tim': pending, '/proyek': teamTasks.length ? teamPct(teamTasks) + '%' : '',
   }
 
   const persist = next => { saveDB(next); sync() }
@@ -119,7 +131,7 @@ export default function Shell() {
   const sidebarBtn = (item, isActive, onClick, extra) => (
     <button key={item.to} onClick={onClick}
       className={'flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] transition-colors duration-150 ' +
-        (isActive ? 'bg-subtle text-ink font-semibold dark:bg-zinc-800 dark:text-white' : 'text-inksoft hover:bg-subtle/70 hover:text-ink dark:text-zinc-400 dark:hover:bg-zinc-800/50') +
+        (isActive ? 'bg-subtle text-ink font-semibold' : 'text-inksoft hover:bg-subtle/70 hover:text-ink') +
         (collapsed ? ' justify-center px-0 lg:px-0' : '')}>
       <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5}/>
       {!collapsed && <span className="truncate flex-1 text-left">{item.name}</span>}
@@ -128,21 +140,21 @@ export default function Shell() {
   )
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-canvas dark:bg-zinc-950">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-canvas">
       {drawer && <div onClick={()=>setDrawer(false)} className="fixed inset-0 z-40 bg-zinc-950/30 lg:hidden" />}
       {/* Sidebar */}
-      <aside className={'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface dark:border-zinc-800 dark:bg-zinc-900 transition-transform duration-200 lg:static ' +
+      <aside className={'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface transition-transform duration-200 lg:static ' +
         (drawer ? 'translate-x-0' : '-translate-x-full lg:translate-x-0') + (collapsed ? ' lg:w-16' : '')}>
-        <div className="flex h-14 items-center justify-between border-b border-line px-4 dark:border-zinc-800">
+        <div className="flex h-14 items-center justify-between border-b border-line px-4">
           <div className="flex items-center gap-2 overflow-hidden">
-            <img src="/icon-192.png" alt="Kerja Sama" className="h-7 w-7 shrink-0 rounded-lg bg-white object-cover ring-1 ring-line dark:ring-zinc-700" />
+            <img src="/icon-192.png" alt="Kerja Sama" className="h-7 w-7 shrink-0 rounded-lg bg-white object-cover ring-1 ring-line" />
             {!collapsed && <div className="truncate">
               <div className="font-semibold text-sm">Kerja Sama</div>
               <p className="truncate text-xs text-dim">{team?.name||'Tim'}</p>
             </div>}
           </div>
           <button onClick={()=>{setCollapsed(v=>!v); localStorage.setItem('zk_sidebar_collapsed', !collapsed?'1':'0')}} title="Perkecil/Perluas"
-            className="hidden lg:grid h-7 w-7 place-items-center rounded-md text-inksoft hover:bg-subtle dark:text-zinc-400 dark:hover:bg-zinc-800">
+            className="hidden lg:grid h-7 w-7 place-items-center rounded-md text-inksoft hover:bg-subtle">
             <PanelLeft className="h-4 w-4" strokeWidth={1.5}/></button>
           <button onClick={()=>setDrawer(false)} className="grid lg:hidden h-8 w-8 place-items-center rounded-lg text-inksoft hover:bg-subtle">
             <X className="h-4 w-4" strokeWidth={1.5}/></button>
@@ -150,12 +162,12 @@ export default function Shell() {
 
         <div className="p-3 space-y-2">
           <button onClick={()=>setSearchOpen(true)}
-            className={'flex w-full items-center rounded-lg border border-line bg-canvas py-1.5 text-xs text-inksoft hover:bg-subtle dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400 transition ' + (collapsed?'justify-center px-0':'justify-between px-3')}>
+            className={'flex w-full items-center rounded-lg border border-line bg-canvas py-1.5 text-xs text-inksoft hover:bg-subtle transition-colors duration-150 ' + (collapsed?'justify-center px-0':'justify-between px-3')}>
             <span className="flex items-center gap-2"><Search className="h-3.5 w-3.5 text-dim" strokeWidth={1.5}/>{!collapsed && 'Cari tugas, dokumen…'}</span>
-            {!collapsed && <kbd className="rounded border border-line bg-surface px-1.5 font-mono text-xs text-dim dark:border-zinc-700 dark:bg-zinc-800">Ctrl K</kbd>}
+            {!collapsed && <kbd className="rounded border border-line bg-surface px-1.5 font-mono text-xs text-dim">Ctrl K</kbd>}
           </button>
           <button onClick={()=>nav2('/dokumen?new=1')}
-            className={'flex w-full items-center rounded-lg bg-ink py-2 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition ' + (collapsed?'justify-center px-0':'justify-center gap-1.5')}>
+            className={'flex w-full items-center rounded-lg bg-ink py-2 text-xs font-medium text-surface hover:opacity-90 transition-colors duration-150 ' + (collapsed?'justify-center px-0':'justify-center gap-1.5')}>
             <Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>{!collapsed && 'Catatan / Halaman'}
           </button>
         </div>
@@ -164,30 +176,32 @@ export default function Shell() {
           <div>
             {!collapsed && <div className="px-3 pb-2 pt-4 text-xs font-medium text-dim">Navigasi</div>}
             <nav className="space-y-1">
-              {nav.map(it => sidebarBtn(it, loc.pathname===it.to, ()=>nav2(it.to),
+              {nav.filter(it=>it.to!=='/pengaturan').map(it => sidebarBtn(it, loc.pathname===it.to, ()=>nav2(it.to),
                 badges[it.to] ? <span className="font-mono text-xs text-dim">{badges[it.to]}</span> : null
               ))}
             </nav>
           </div>
         </div>
 
-        <div className="border-t border-line p-3 dark:border-zinc-800 space-y-2">
-          {!collapsed && <div className="rounded-lg border border-line bg-canvas px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
+        <div className="border-t border-line p-3 space-y-2">
+          {sidebarBtn({ to:'/pengaturan', icon:Settings, name:'Pengaturan' }, loc.pathname==='/pengaturan', ()=>nav2('/pengaturan'), null)}
+          {!collapsed && <div className="rounded-lg border border-line bg-canvas px-3 py-2">
             <div className="flex items-center justify-between text-xs mb-1.5">
-              <span className="font-medium text-inksoft dark:text-zinc-400">Progres pekerjaan</span>
-              <span className="font-mono font-semibold text-ink dark:text-white">{teamTasks.length ? Math.round(teamTasks.filter(t=>t.status==='Done').length/teamTasks.length*100) : 0}%</span>
+              <span className="font-medium text-inksoft">Progres pekerjaan</span>
+              <span className="font-mono font-semibold text-ink">{teamPct(teamTasks)}%</span>
             </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-              <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{width:(teamTasks.length?Math.round(teamTasks.filter(t=>t.status==='Done').length/teamTasks.length*100):0)+'%'}}/>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-hairline">
+              <div className="h-full rounded-full bg-ink" style={{width:teamPct(teamTasks)+'%'}}/>
             </div>
+            <p className="mt-1.5 text-[11px] leading-snug text-dim">{PROGRES_JELAS}</p>
           </div>}
           <div className="flex items-center justify-between gap-1">
             {!collapsed && <span className="flex items-center gap-2 text-xs text-inksoft"><span className="h-1.5 w-1.5 rounded-full bg-green-700"/>{isSupabaseMode() ? 'Tersimpan di Supabase' : 'Tersimpan di perangkat ini'}</span>}
             <div className={'flex items-center gap-1 ' + (collapsed?'w-full justify-center':'')}>
-              <button onClick={async ()=>{ if (isSupabaseMode()) { try { await sbLogout() } catch {} } logout(); nav2('/login') }} title="Keluar" className="rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink dark:hover:bg-zinc-800">
+              <button onClick={async ()=>{ if (isSupabaseMode()) { try { await sbLogout() } catch {} } logout(); nav2('/login') }} title="Keluar" className="rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink">
                 <svg className="h-4 w-4" strokeWidth={1.5} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
               </button>
-              <button onClick={()=>setDark(v=>!v)} title="Tema" className="grid place-items-center rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink dark:text-zinc-400 dark:hover:bg-zinc-800">
+              <button onClick={()=>setDark(v=>!v)} title="Tema" className="grid place-items-center rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink">
                 {dark ? <Sun className="h-4 w-4" strokeWidth={1.5}/> : <Moon className="h-4 w-4" strokeWidth={1.5}/>}
               </button>
             </div>
@@ -196,29 +210,25 @@ export default function Shell() {
       </aside>
 
       {/* Main */}
-      <div className="flex flex-1 flex-col min-w-0 bg-canvas dark:bg-zinc-950">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/90">
+      <div className="flex flex-1 flex-col min-w-0 bg-canvas">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
           <div className="flex items-center gap-2 min-w-0">
-            <button onClick={()=>setDrawer(true)} className="grid lg:hidden h-8 w-8 place-items-center rounded-lg border border-line text-inksoft dark:border-zinc-800">
+            <button onClick={()=>setDrawer(true)} className="grid lg:hidden h-8 w-8 place-items-center rounded-lg border border-line text-inksoft">
               <Menu className="h-4 w-4" strokeWidth={1.5}/></button>
-            <nav className="flex items-center gap-1.5 text-xs text-inksoft truncate">
-              <span className="hidden sm:inline text-dim">Kerja Sama</span>
-              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-dim" strokeWidth={1.5}/>
-              <span className="font-semibold text-ink dark:text-white truncate">{nav.find(n=>n.to===loc.pathname)?.name || 'Halaman'}</span>
-            </nav>
+            <span className="text-[13px] text-inksoft lg:hidden">{team?.name || 'Kerja Sama'}</span>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={()=>setSearchOpen(true)} className="grid sm:hidden h-8 w-8 place-items-center rounded-lg text-inksoft hover:bg-subtle dark:hover:bg-zinc-800">
+            <button onClick={()=>setSearchOpen(true)} className="grid sm:hidden h-8 w-8 place-items-center rounded-lg text-inksoft hover:bg-subtle">
               <Search className="h-4 w-4" strokeWidth={1.5}/></button>
-            <span className="hidden md:block text-[13px] text-inksoft"><span className="font-medium text-ink dark:text-white">{user.name}</span>{user.role==='admin' ? ' · Admin' : ' · Anggota'}</span>
-            <NavLink to="/chat" className="hidden md:flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-inksoft hover:text-ink dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+            <span className="hidden md:block text-[13px] text-inksoft"><span className="font-medium text-ink">{user.name}</span>{' · ' + roleLabel(user.role)}</span>
+            <NavLink to="/chat" className="hidden md:flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-inksoft hover:text-ink">
               <MessagesSquare className="h-3.5 w-3.5" strokeWidth={1.5}/>Diskusi
             </NavLink>
             <button onClick={quickAddPrefill} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/><span className="hidden sm:inline">Tugas / Pengingat</span></button>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto pb-32 lg:pb-28"><div key={loc.pathname} className="animate-enter"><Outlet/></div></main>
+        <main className="flex-1 overflow-y-auto pb-44 lg:pb-28"><div key={loc.pathname} className="animate-enter"><Outlet/></div></main>
 
         {/* Quick capture: icon kecil yang melebar jadi text field */}
         <div className="fixed bottom-[4.75rem] lg:bottom-6 left-0 right-0 z-20 px-3 sm:px-6 pointer-events-none">
@@ -229,19 +239,19 @@ export default function Shell() {
                 initial={{ opacity: 0, scaleX: 0.5, x: '-25%' }}
                 animate={{ opacity: 1, scaleX: 1, x: 0 }}
                 exit={{ opacity: 0, scaleX: 0.5, x: '-25%' }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                transition-colors duration-150={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 onSubmit={quickAdd}
                 style={{ transformOrigin: 'left center' }}
-                className="mx-auto max-w-2xl pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface/95 p-1.5 pl-3 shadow-float backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95"
+                className="mx-auto max-w-2xl pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface p-1.5 pl-3 shadow-float"
               >
                 <BellPlus className="h-4 w-4 text-inksoft shrink-0" strokeWidth={1.5}/>
-                <input autoFocus value={quick} onChange={e=>setQuick(e.target.value)} placeholder="Catat tugas atau pengingat, lalu Enter" className="w-full bg-transparent text-xs sm:text-sm text-ink placeholder-dim focus:outline-none dark:text-white"/>
-                <select value={quickBucket} onChange={e=>setQuickBucket(e.target.value)} className="hidden sm:block rounded-md border border-line bg-canvas px-2 py-1 text-xs font-medium text-inksoft focus:outline-none dark:border-zinc-700 dark:bg-zinc-800">
-                  <option value="today">Hari Ini</option><option value="upcoming">Besok</option><option value="unscheduled">Tanpa Tenggat</option>
+                <input autoFocus value={quick} onChange={e=>setQuick(e.target.value)} placeholder="Catat tugas atau pengingat, lalu Enter" className="w-full bg-transparent text-xs sm:text-sm text-ink placeholder-dim focus:outline-none"/>
+                <select value={quickBucket} onChange={e=>setQuickBucket(e.target.value)} className="hidden sm:block rounded-md border border-line bg-canvas px-2 py-1 text-xs font-medium text-inksoft focus:outline-none">
+                  <option value="today">Hari ini</option><option value="upcoming">Besok</option><option value="unscheduled">Tanpa tenggat</option>
                 </select>
                 <button type="submit" className="btn-dark shrink-0">Simpan</button>
                 <button type="button" onClick={() => { setQuick(''); setQuickOpen(false) }} title="Tutup tanpa menyimpan"
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-dim hover:bg-subtle hover:text-ink dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition">
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-dim hover:bg-subtle hover:text-ink transition-colors duration-150">
                   <X className="h-4 w-4" strokeWidth={1.5}/>
                 </button>
               </motion.form>
@@ -252,10 +262,10 @@ export default function Shell() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.6 }}
                 whileTap={{ scale: 0.9 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                transition-colors duration-150={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 onClick={() => setQuickOpen(true)}
                 title="Catat tugas / pengingat"
-                className="pointer-events-auto ml-auto mr-1 flex h-12 w-12 items-center justify-center rounded-full bg-lapangan text-white shadow-float hover:opacity-90 transition-colors duration-150 dark:text-zinc-950"
+                className="pointer-events-auto ml-auto mr-1 flex h-12 w-12 items-center justify-center rounded-full bg-lapangan text-white dark:text-stone-950 shadow-float hover:opacity-90 transition-colors duration-150"
               >
                 <BellPlus className="h-5 w-5" strokeWidth={1.5}/>
               </motion.button>
@@ -264,33 +274,35 @@ export default function Shell() {
         </div>
 
         {/* Mobile bottom nav */}
-        <nav className="fixed bottom-0 inset-x-0 z-30 flex lg:hidden h-14 items-center justify-around border-t border-line bg-surface/95 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95">
+        <nav className="fixed bottom-0 inset-x-0 z-30 flex lg:hidden h-14 items-center justify-around border-t border-line bg-surface">
           {nav.filter(n=>bottomPaths.includes(n.to)).map(it=>(
-            <NavLink key={it.to} to={it.to} end={it.to==='/'} className={({isActive})=>'flex flex-col items-center gap-0.5 text-xs '+(isActive?'text-ink dark:text-white font-semibold':'text-dim')}>
+            <NavLink key={it.to} to={it.to} end={it.to==='/'} className={({isActive})=>'flex flex-col items-center gap-0.5 text-xs '+(isActive?'text-ink font-semibold':'text-dim')}>
               <it.icon className="h-4 w-4" strokeWidth={1.5}/>{it.name.split(' ')[0]}
             </NavLink>
           ))}
         </nav>
       </div>
 
+      {toast && <div role="status" className="fixed bottom-36 lg:bottom-24 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-line bg-ink px-4 py-3 text-[13px] leading-snug text-surface shadow-float">{toast}</div>}
+
       {/* Search modal */}
       {searchOpen && <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4">
-        <div onClick={()=>setSearchOpen(false)} className="fixed inset-0 bg-zinc-950/30 backdrop-blur-[1px]"/>
-        <div className="relative z-10 w-full max-w-lg rounded-xl border border-line bg-surface shadow-float overflow-hidden dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center border-b border-line px-4 py-3 dark:border-zinc-800">
+        <div onClick={()=>setSearchOpen(false)} className="fixed inset-0 bg-zinc-950/30"/>
+        <div className="relative z-10 w-full max-w-lg rounded-xl border border-line bg-surface shadow-float overflow-hidden">
+          <div className="flex items-center border-b border-line px-4 py-3">
             <Search className="h-4 w-4 text-dim mr-3" strokeWidth={1.5}/>
-            <input ref={searchRef} value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="Cari tugas, pengingat, dokumen…" className="w-full bg-transparent text-sm focus:outline-none dark:text-white"/>
+            <input ref={searchRef} value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="Cari tugas, pengingat, dokumen…" className="w-full bg-transparent text-sm focus:outline-none"/>
             <button onClick={()=>setSearchOpen(false)} className="font-mono text-xs text-dim hover:text-ink">ESC</button>
           </div>
           <div className="max-h-72 overflow-y-auto p-2 space-y-1">
             {results.pages.length>0 && <><div className="px-3 py-1 text-xs font-medium text-dim">Halaman</div>
-              {results.pages.map(p=><button key={p.to} onClick={()=>{nav2(p.to); setSearchOpen(false)}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle dark:hover:bg-zinc-800">
+              {results.pages.map(p=><button key={p.to} onClick={()=>{nav2(p.to); setSearchOpen(false)}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
                 <p.icon className="h-4 w-4 text-inksoft" strokeWidth={1.5}/><span className="font-medium">{p.name}</span></button>)}</>}
             {results.tasks.length>0 && <><div className="px-3 pt-2 pb-1 text-xs font-medium text-dim">Tugas & tenggat</div>
-              {results.tasks.map(t=><button key={t.id} onClick={()=>{nav2('/tugas?open='+t.id); setSearchOpen(false)}} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle dark:hover:bg-zinc-800">
+              {results.tasks.map(t=><button key={t.id} onClick={()=>{nav2('/tugas?open='+t.id); setSearchOpen(false)}} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
                 <span className="font-medium truncate">{t.title}</span><span className="font-mono text-xs text-inksoft">{fmtDate(t.deadline)}</span></button>)}</>}
             {results.docs.length>0 && <><div className="px-3 pt-2 pb-1 text-xs font-medium text-dim">Dokumen</div>
-              {results.docs.map(d=><button key={d.id} onClick={()=>{nav2('/dokumen?id='+d.id); setSearchOpen(false)}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle dark:hover:bg-zinc-800">
+              {results.docs.map(d=><button key={d.id} onClick={()=>{nav2('/dokumen?id='+d.id); setSearchOpen(false)}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
                 <FileText className="h-4 w-4 text-inksoft" strokeWidth={1.5}/><span className="font-medium truncate">{d.title}</span></button>)}</>}
             {searchQ && !results.pages.length && !results.tasks.length && !results.docs.length &&
               <p className="p-6 text-center text-xs text-dim">Tidak ada hasil untuk "{searchQ}"</p>}

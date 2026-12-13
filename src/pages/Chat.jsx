@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
-import { Pin, Reply, BellPlus, Vote, MessageCircle, FileText, Hash, X, CornerDownRight, ArrowLeft, Send, User, Lock, Plus, Trash2, Pencil } from 'lucide-react'
+import { showToast } from '@/lib/toast.js'
+import { Pin, Reply, BellPlus, Vote, MessageCircle, FileText, Hash, X, CornerDownRight, ArrowLeft, Send, User, Lock, Plus, Trash2, Pencil, MoreHorizontal } from 'lucide-react'
 
 const MAX_FILE = 500 * 1024
 
@@ -31,11 +32,16 @@ const fmtSize = n => n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B'
 const DEFAULT_CHANNELS = [
   { id: 'ch-umum', type: 'channel', name: 'umum', topic: 'Pengumuman lintas tim, pembaruan kebijakan, dan info harian' },
   { id: 'ch-koordinasi', type: 'channel', name: 'koordinasi-kerja', topic: 'Diskusi progres tugas, tindak lanjut rapat, dan kendala lapangan' },
-  { id: 'ch-material', type: 'channel', name: 'material-supply', topic: 'Permintaan barang, stok bahan, dan logistik proyek' },
-  { id: 'ch-keuangan', type: 'channel', name: 'keuangan-admin', topic: 'Persetujuan anggaran, rekap biaya, dan administrasi keuangan' },
+  { id: 'ch-material', type: 'channel', name: 'material-logistik', topic: 'Permintaan barang, stok bahan, dan logistik proyek' },
+  { id: 'ch-keuangan', type: 'channel', name: 'keuangan', topic: 'Persetujuan anggaran, rekap biaya, dan administrasi keuangan' },
   { id: 'dm-budi', type: 'dm', name: 'Budi Lapangan', online: true },
   { id: 'dm-admin', type: 'dm', name: 'Admin Lapangan', online: true },
 ]
+
+// Nama tampil kanal bawaan; kanal lama di penyimpanan bisa masih bernama
+// Inggris, yang tampil selalu Indonesia tanpa mengubah data tersimpan.
+const NAMA_KANAL = { 'ch-material': 'material-logistik', 'ch-keuangan': 'keuangan' }
+const namaKanal = ch => (ch && NAMA_KANAL[ch.id]) || ch?.name || ''
 
 export default function Chat() {
   const [db, setDb] = useState(loadDB())
@@ -57,11 +63,12 @@ export default function Chat() {
   const [editChName, setEditChName] = useState('')
   const [editChTopic, setEditChTopic] = useState('')
   const [deleteChId, setDeleteChId] = useState(null)
+  const [aksiTerbuka, setAksiTerbuka] = useState(null)
   const bottomRef = useRef(null)
   const refresh = () => setDb(loadDB())
   // C1-F1: saveDB bisa melempar QuotaExceededError bila lampiran menumpuk —
   // beri tahu pengguna, jangan biarkan handler mati diam-diam.
-  const persist = next => { if (!saveDB(next)) alert('Gagal menyimpan — penyimpanan browser penuh. Hapus lampiran/pesan lama lalu coba lagi.'); setDb(next) }
+  const persist = next => { if (!saveDB(next)) showToast('Gagal menyimpan — penyimpanan browser penuh. Hapus lampiran atau pesan lama lalu coba lagi.'); setDb(next) }
 
   // C2-F4: siapa boleh menutup voting — pembuat (byId, bukan display name)
   // atau admin. Poll lama tanpa byId fallback ke perbandingan nama.
@@ -111,16 +118,16 @@ export default function Chat() {
       const opts = pollOpts.filter(o => o.trim())
       if (!pollQ.trim() || opts.length < 2) return
       const next = { ...db, polls: [...(db.polls || []), { id: 'p' + Date.now(), teamId: user.teamId, channelId: activeChannelId, q: pollQ, options: opts, votes: {}, by: user.name, byId: user.id, closed: false }] }
-      logAct(next, { name: user.name, teamId: user.teamId }, 'membuat voting di kanal #' + activeChannel.name, 'vote')
+      logAct(next, { name: user.name, teamId: user.teamId }, 'membuat voting di kanal #' + namaKanal(activeChannel), 'vote')
       persist(next); setPollQ(''); setPollOpts(['', '']); setPollMode(false)
       return
     }
     if (!text.trim() && !file) return
-    if (file && !isAllowedFile(file)) { alert('Jenis file tidak diizinkan. Lampiran yang diterima: gambar (PNG/JPG/GIF/WebP), PDF, TXT, dan dokumen Office (DOC/DOCX/XLS/XLSX/PPT/PPTX).'); return }
+    if (file && !isAllowedFile(file)) { showToast('Jenis file tidak diizinkan. Lampiran yang diterima: gambar (PNG/JPG/GIF/WebP), PDF, TXT, dan dokumen Office (DOC/DOCX/XLS/XLSX/PPT/PPTX).'); return }
     const base = { id: 'm' + Date.now(), teamId: user.teamId, channelId: activeChannelId, userId: user.id, name: user.name, role: 'Anggota', text: text.trim(), file: null, at: new Date().toISOString(), replyTo: replyTo ? (replyTo.name + ': ' + replyTo.text.slice(0, 80)) : null, reactions: [] }
     const finish = next => { persist(next); setText(''); setFile(null); setReplyTo(null); if (document.getElementById('zk-file')) document.getElementById('zk-file').value = '' }
     if (file) {
-      if (file.size > MAX_FILE) { alert('File maksimal 500 KB (mode demo).'); return }
+      if (file.size > MAX_FILE) { showToast('File maksimal 500 KB (mode demo).'); return }
       const reader = new FileReader()
       reader.onload = () => finish({ ...db, messages: [...db.messages, { ...base, file: { name: file.name, type: file.type, size: file.size, data: reader.result } }] })
       reader.readAsDataURL(file)
@@ -142,10 +149,10 @@ export default function Chat() {
     setPinned(pinned?.id === m.id ? null : m)
   }
   const toTask = m => {
-    const t = { id: 't' + Date.now(), teamId: user.teamId, createdBy: user.id, title: m.text.slice(0, 80) || ('Lampiran dari ' + m.name), assignee: user.id, status: 'To Do', priority: 'Sedang', project: 'Operasional', pinned: true, deadline: new Date().toISOString().slice(0, 10), note: 'Dibuat dari pesan diskusi #' + activeChannel.name + ': ' + m.text, subtasks: [] }
+    const t = { id: 't' + Date.now(), teamId: user.teamId, createdBy: user.id, title: m.text.slice(0, 80) || ('Lampiran dari ' + m.name), assignee: user.id, status: 'To Do', priority: 'Sedang', project: 'Operasional', pinned: true, deadline: new Date().toISOString().slice(0, 10), note: 'Dibuat dari pesan diskusi #' + namaKanal(activeChannel) + ': ' + m.text, subtasks: [] }
     const next = { ...db, tasks: [t, ...db.tasks] }
     logAct(next, { name: user.name, teamId: user.teamId }, 'mengubah pesan diskusi menjadi pengingat pekerjaan', 'bell-plus')
-    persist(next); alert('Berhasil dijadikan tugas')
+    persist(next); showToast('Pesan dijadikan tugas hari ini')
     nav('/tugas?open=' + t.id)
   }
   const time = iso => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
@@ -163,7 +170,7 @@ export default function Chat() {
   // C2-F2: hapus kanal hanya admin (dicek DI DALAM fungsi, bukan hanya di
   // UI) + konfirmasi berisi nama kanal dan jumlah yang ikut hilang.
   const deleteChannel = id => {
-    if (user.role !== 'admin') { alert('Hanya admin tim yang bisa menghapus kanal.'); return }
+    if (user.role !== 'admin') { showToast('Hanya admin tim yang bisa menghapus kanal.'); return }
     const ch = channels.find(c => c.id === id)
     if (!ch) return
     // KS3-IDOR-3: hitung & hapus hanya pesan/voting tim sendiri — id kanal
@@ -171,7 +178,7 @@ export default function Chat() {
     // ikut menghapus pesan tim lain.
     const nMsg = db.messages.filter(m => m.channelId === id && m.teamId === user.teamId).length
     const nPoll = (db.polls || []).filter(p => p.channelId === id && p.teamId === user.teamId).length
-    if (!window.confirm(`Hapus kanal #${ch.name}? ${nMsg} pesan dan ${nPoll} voting di dalamnya akan ikut terhapus permanen.`)) return
+    if (!window.confirm(`Hapus kanal #${namaKanal(ch)}? ${nMsg} pesan dan ${nPoll} voting di dalamnya akan ikut terhapus permanen.`)) return
     // KS4-CH-2: hapus baris kanal hanya milik tim sendiri — id kanal
     // (ch-umum) dipakai bersama antar tim; filter id saja menghapus
     // baris kanal tim lain (baris dibuat ulang otomatis saat tim itu
@@ -192,50 +199,50 @@ export default function Chat() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-      <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
         <div className="grid grid-cols-1 md:grid-cols-12 h-[72vh] min-h-[540px]">
 
           {/* Left Channels & DMs */}
-          <div className={(mobileShowThread ? 'hidden md:flex' : 'flex') + ' md:col-span-4 lg:col-span-3 flex-col border-r border-line bg-subtle dark:border-zinc-800 dark:bg-zinc-950/40'}>
-            <div className="p-4 border-b border-line dark:border-zinc-800 flex items-center justify-between">
-              <span className="text-xs font-semibold text-inksoft">Kanal diskusi</span>
-              <button onClick={() => setAddChannelOpen(true)} title="Tambah Kanal" className="rounded p-1 text-inksoft hover:bg-subtle dark:hover:bg-zinc-800 transition">
+          <div className={(mobileShowThread ? 'hidden md:flex' : 'flex') + ' md:col-span-4 lg:col-span-3 flex-col border-r border-line bg-subtle'}>
+            <div className="p-4 border-b border-line flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-ink">Kanal diskusi</span>
+              <button onClick={() => setAddChannelOpen(true)} title="Tambah kanal" className="rounded p-1 text-inksoft hover:bg-subtle transition-colors duration-150">
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-4">
               {addChannelOpen && (
-                <div className="mx-2 mb-2 rounded-lg border border-line bg-surface p-3 dark:border-zinc-700 dark:bg-zinc-900 space-y-2">
+                <div className="mx-2 mb-2 rounded-lg border border-line bg-surface p-3 space-y-2">
                   <input value={newChName} onChange={e => setNewChName(e.target.value)} placeholder="Nama kanal (opsional)…"
-                    className="w-full rounded-md border border-line bg-canvas px-2 py-1.5 text-xs focus:border-zinc-400 outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-ink" />
+                    className="w-full rounded-md border border-line bg-canvas px-2 py-1.5 text-xs focus:border-lapangan outline-none" />
                   <input value={newChTopic} onChange={e => setNewChTopic(e.target.value)} placeholder="Deskripsi singkat…"
-                    className="w-full rounded-md border border-line bg-canvas px-2 py-1.5 text-xs focus:border-zinc-400 outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-ink" />
+                    className="w-full rounded-md border border-line bg-canvas px-2 py-1.5 text-xs focus:border-lapangan outline-none" />
                   <div className="flex items-center gap-2">
-                    <button onClick={addChannel} className="flex-1 rounded-md bg-ink text-white text-xs font-medium py-1.5 hover:opacity-90 transition dark:bg-zinc-100 dark:text-zinc-900">Simpan</button>
-                    <button onClick={() => setAddChannelOpen(false)} className="flex-1 rounded-md border border-line text-inksoft text-xs font-medium py-1.5 hover:bg-subtle transition dark:border-zinc-700">Batal</button>
+                    <button onClick={addChannel} className="flex-1 rounded-md bg-ink text-surface text-xs font-medium py-1.5 hover:opacity-90 transition-colors duration-150">Simpan</button>
+                    <button onClick={() => setAddChannelOpen(false)} className="flex-1 rounded-md border border-line text-inksoft text-xs font-medium py-1.5 hover:bg-subtle transition-colors duration-150">Batal</button>
                   </div>
                 </div>
               )}
 
               <div className="space-y-0.5">
-                <div className="px-3 py-1 text-xs font-semibold text-dim">Saluran kerja</div>
+                <div className="px-3 py-1 text-xs font-semibold text-inksoft">Saluran kerja</div>
                 {channels.filter(c => c.type === 'channel').map(ch => (
                   <div key={ch.id} className="relative group/ch">
                     <button onClick={() => { setActiveChannelId(ch.id); setMobileShowThread(true); setPinned(null); setReplyTo(null) }}
-                      className={(activeChannelId === ch.id ? 'bg-surface text-ink font-semibold shadow-hairline border border-line dark:bg-zinc-800 dark:text-white dark:border-zinc-700' : 'text-inksoft hover:bg-subtle dark:text-zinc-400 dark:hover:bg-zinc-800/50') + ' flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition'}>
+                      className={(activeChannelId === ch.id ? 'bg-surface text-ink font-semibold shadow-hairline border border-line' : 'text-inksoft hover:bg-subtle') + ' flex w-full items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors duration-150'}>
                       <span className="flex items-center gap-2 truncate">
                         <Hash className="h-3.5 w-3.5 text-dim shrink-0" strokeWidth={1.5} />
-                        <span className="truncate">{ch.name}</span>
+                        <span className="truncate">{namaKanal(ch)}</span>
                       </span>
-                      {ch.unread > 0 && <span className="rounded-full bg-ink dark:bg-zinc-100 px-1.5 py-0.2 font-mono text-xs text-white dark:text-zinc-900">{ch.unread}</span>}
+                      {ch.unread > 0 && <span className="rounded-full bg-ink px-1.5 py-0.2 font-mono text-xs text-surface">{ch.unread}</span>}
                     </button>
                     <div className="absolute right-1 top-1 hidden group-hover/ch:flex items-center gap-1">
-                      <button onClick={e => { e.stopPropagation(); startEditChannel(ch) }} className="p-1 rounded hover:bg-subtle text-dim hover:text-ink dark:hover:bg-zinc-700 transition">
+                      <button onClick={e => { e.stopPropagation(); startEditChannel(ch) }} className="p-1 rounded hover:bg-subtle text-dim hover:text-ink transition-colors duration-150">
                         <Pencil className="h-3 w-3" strokeWidth={1.5} />
                       </button>
                       {user.role === 'admin' && (
-                      <button onClick={e => { e.stopPropagation(); deleteChannel(ch.id) }} className="p-1 rounded hover:bg-subtle text-dim hover:text-lapangan dark:hover:bg-zinc-700 transition">
+                      <button onClick={e => { e.stopPropagation(); deleteChannel(ch.id) }} className="p-1 rounded hover:bg-subtle text-dim hover:text-lapangan transition-colors duration-150">
                         <Trash2 className="h-3 w-3" strokeWidth={1.5} />
                       </button>
                       )}
@@ -243,9 +250,9 @@ export default function Chat() {
                     {editingChId === ch.id && (
                       <div className="mt-1 ml-1 space-y-1.5">
                         <input value={editChName} onChange={e => setEditChName(e.target.value)} onBlur={() => saveEditChannel()} onKeyDown={e => e.key === 'Enter' && saveEditChannel()}
-                          className="w-full rounded-md border border-line bg-surface px-2 py-1 text-xs focus:border-zinc-400 outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-ink" autoFocus />
+                          className="w-full rounded-md border border-line bg-surface px-2 py-1 text-xs focus:border-lapangan outline-none" autoFocus />
                         <input value={editChTopic} onChange={e => setEditChTopic(e.target.value)} onBlur={() => saveEditChannel()} onKeyDown={e => e.key === 'Enter' && saveEditChannel()}
-                          className="w-full rounded-md border border-line bg-surface px-2 py-1 text-xs focus:border-zinc-400 outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-ink" placeholder="Topik…" />
+                          className="w-full rounded-md border border-line bg-surface px-2 py-1 text-xs focus:border-lapangan outline-none" placeholder="Topik…" />
                       </div>
                     )}
                   </div>
@@ -253,13 +260,13 @@ export default function Chat() {
               </div>
 
               <div className="space-y-0.5">
-                <div className="px-3 py-1 text-xs font-semibold text-dim">Pesan langsung</div>
+                <div className="px-3 py-1 text-xs font-semibold text-inksoft">Pesan langsung</div>
                 {channels.filter(c => c.type === 'dm').map(ch => (
                   <button key={ch.id} onClick={() => { setActiveChannelId(ch.id); setMobileShowThread(true); setPinned(null); setReplyTo(null) }}
-                    className={(activeChannelId === ch.id ? 'bg-surface text-ink font-semibold shadow-hairline border border-line dark:bg-zinc-800 dark:text-white dark:border-zinc-700' : 'text-inksoft hover:bg-subtle dark:text-zinc-400 dark:hover:bg-zinc-800/50') + ' flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition'}>
+                    className={(activeChannelId === ch.id ? 'bg-surface text-ink font-semibold shadow-hairline border border-line' : 'text-inksoft hover:bg-subtle') + ' flex w-full items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors duration-150'}>
                     <span className="flex items-center gap-2 truncate">
-                      <span className={(ch.online ? 'bg-green-700' : 'bg-zinc-300') + ' h-1.5 w-1.5 rounded-full shrink-0'} />
-                      <span className="truncate">{ch.name}</span>
+                      <span className={(ch.online ? 'bg-green-700' : 'bg-hairline') + ' h-1.5 w-1.5 rounded-full shrink-0'} />
+                      <span className="truncate">{namaKanal(ch)}</span>
                     </span>
                   </button>
                 ))}
@@ -268,24 +275,24 @@ export default function Chat() {
           </div>
 
           {/* Right Conversation Feed */}
-          <div className={(mobileShowThread ? 'flex' : 'hidden md:flex') + ' md:col-span-8 lg:col-span-9 flex-col bg-surface dark:bg-zinc-900 min-h-[540px]'}>
+          <div className={(mobileShowThread ? 'flex' : 'hidden md:flex') + ' md:col-span-8 lg:col-span-9 flex-col bg-surface min-h-[540px]'}>
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-line px-4 py-3 dark:border-zinc-800">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <div className="flex items-center gap-2 min-w-0">
-                <button onClick={() => setMobileShowThread(false)} className="md:hidden rounded-lg p-1.5 text-inksoft hover:bg-subtle dark:hover:bg-zinc-800 transition">
+                <button onClick={() => setMobileShowThread(false)} className="md:hidden rounded-lg p-1.5 text-inksoft hover:bg-subtle transition-colors duration-150">
                   <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
                 </button>
                 <div className="min-w-0">
-                  <h2 className="text-xs sm:text-sm font-semibold text-ink dark:text-white flex items-center gap-1.5 truncate">
+                  <h2 className="text-sm font-semibold text-ink flex items-center gap-1.5 truncate">
                     {activeChannel.type === 'dm' ? <User className="h-3.5 w-3.5 text-inksoft" strokeWidth={1.5} /> : <Hash className="h-3.5 w-3.5 text-inksoft" strokeWidth={1.5} />}
-                    <span>{activeChannel.name}</span>
+                    <span>{namaKanal(activeChannel)}</span>
                   </h2>
-                  <p className="text-xs text-dim truncate">{activeChannel.topic}</p>
+                  <p className="text-[13px] text-inksoft truncate">{activeChannel.topic}</p>
                 </div>
               </div>
 
               <button onClick={() => setPollMode(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:text-ink dark:border-zinc-700 dark:text-zinc-300 transition">
+                className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:text-ink transition-colors duration-150">
                 <Vote className="h-3.5 w-3.5" strokeWidth={1.5} />
                 <span className="hidden sm:inline">Sisipkan voting</span>
               </button>
@@ -293,13 +300,13 @@ export default function Chat() {
 
             {/* Pinned Message Strip */}
             {pinnedMessageInChannel && (
-              <div className="flex items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs text-inksoft dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-300">
+              <div className="flex items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs text-inksoft">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Pin className="h-3.5 w-3.5 text-zinc-600 shrink-0" strokeWidth={1.5} />
-                  <span className="font-medium text-ink dark:text-white shrink-0">Disematkan:</span>
+                  <Pin className="h-3.5 w-3.5 text-inksoft shrink-0" strokeWidth={1.5} />
+                  <span className="font-medium text-ink shrink-0">Disematkan:</span>
                   <span className="truncate">{pinnedMessageInChannel.text}</span>
                 </div>
-                <button onClick={() => setPinned(null)} className="text-dim hover:text-ink dark:hover:text-zinc-200">
+                <button onClick={() => setPinned(null)} className="text-dim hover:text-ink">
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </button>
               </div>
@@ -309,42 +316,41 @@ export default function Chat() {
             <div ref={bottomRef} className="flex-1 overflow-y-auto p-4 space-y-4">
               {teamMsgs.length === 0 && teamPolls.length === 0 && (
                 <div className="text-center py-16">
-                  <div className="mx-auto w-16 h-16 rounded-full bg-subtle dark:bg-zinc-900 border border-line dark:border-zinc-800 flex items-center justify-center mb-3">
-                    <MessageCircle className="w-8 h-8 text-dim dark:text-zinc-600" strokeWidth={1} />
+                  <div className="mx-auto w-16 h-16 rounded-full bg-subtle border border-line flex items-center justify-center mb-3">
+                    <MessageCircle className="w-8 h-8 text-dim" strokeWidth={1} />
                   </div>
-                  <p className="text-sm font-medium text-inksoft dark:text-zinc-400">Belum ada pesan di kanal ini.</p>
-                  <p className="text-xs text-dim dark:text-zinc-500 mt-1">Mulai percakapan atau buat voting tim</p>
+                  <p className="text-sm font-medium text-inksoft">Belum ada pesan di kanal ini.</p>
+                  <p className="text-xs text-dim mt-1">Mulai percakapan atau buat voting tim</p>
                 </div>
               )}
 
               {teamMsgs.map(m => {
                 return (
-                  <div key={m.id} className="group relative flex items-start gap-3 rounded-lg p-2 -mx-2 hover:bg-subtle dark:hover:bg-zinc-800/40 transition">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-subtle font-mono text-xs font-semibold text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                  <div key={m.id} className="group relative flex items-start gap-3 rounded-lg p-2 -mx-2 hover:bg-subtle transition-colors duration-150">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-subtle font-mono text-xs font-semibold text-ink">
                       {m.name?.charAt(0) || 'A'}
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-ink dark:text-white">{m.name}</span>
-                        <span className="text-xs text-dim">{m.role}</span>
+                        <span className="text-[13px] font-semibold text-ink">{m.name}</span>
                         <span className="font-mono text-xs text-dim">{time(m.at)}</span>
                       </div>
 
                       {m.replyTo && (
-                        <div className="mt-1 mb-1.5 flex items-center gap-1.5 border-l-2 border-zinc-300 pl-3 text-xs text-dim dark:border-zinc-600">
+                        <div className="mt-1 mb-1.5 flex items-center gap-1.5 border-l-2 border-line pl-3 text-xs text-dim">
                           <CornerDownRight className="h-3 w-3 shrink-0" strokeWidth={1.5} />
                           <span className="truncate">{m.replyTo}</span>
                         </div>
                       )}
 
-                      <p className="mt-0.5 text-xs sm:text-sm text-ink/90 dark:text-zinc-200 leading-relaxed whitespace-pre-line">{m.text}</p>
+                      <p className="mt-0.5 text-sm text-ink/90 leading-relaxed whitespace-pre-line">{m.text}</p>
 
                       {m.file && (
-                        <a href={m.file.data} download={m.file.name} className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold border border-line dark:border-zinc-700 bg-subtle dark:bg-zinc-800 hover:bg-canvas dark:hover:bg-zinc-800/80 transition">
+                        <a href={m.file.data} download={m.file.name} className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold border border-line bg-subtle hover:bg-canvas transition-colors duration-150">
                           <FileText className="w-4 h-4" strokeWidth={1.5} />
                           {m.file.name}
-                          {m.file.size != null && <span className="font-normal text-dim dark:text-zinc-500">· {fmtSize(m.file.size)}</span>}
+                          {m.file.size != null && <span className="font-normal text-dim">· {fmtSize(m.file.size)}</span>}
                         </a>
                       )}
 
@@ -353,14 +359,14 @@ export default function Chat() {
                         const poll = teamPolls.find(p => p.id === m.pollId)
                         const totalVotes = Object.keys(poll.votes || {}).length
                         return (
-                          <div className="mt-2 w-full max-w-sm sm:max-w-md rounded-xl border border-line bg-subtle p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
+                          <div className="mt-2 w-full max-w-sm sm:max-w-md rounded-xl border border-line bg-subtle p-4">
                             <div className="flex items-center justify-between gap-2 mb-2">
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-inksoft">
-                                <Vote className="h-3 w-3" strokeWidth={1.5} /> Voting Keputusan
+                                <Vote className="h-3 w-3" strokeWidth={1.5} /> Voting keputusan
                               </span>
                               <span className="font-mono text-xs text-dim">{poll.closed ? 'Final' : 'Aktif'}</span>
                             </div>
-                            <p className="text-xs font-semibold text-ink dark:text-white mb-2">{poll.q}</p>
+                            <p className="text-xs font-semibold text-ink mb-2">{poll.q}</p>
                             <div className="space-y-1.5">
                               {poll.options.map((opt, i) => {
                                 const count = Object.values(poll.votes || {}).filter(v => v === i).length
@@ -368,14 +374,14 @@ export default function Chat() {
                                 const mine = poll.votes?.[user.id] === i
                                 return (
                                   <button key={i} disabled={poll.closed} onClick={() => votePoll(poll.id, i)}
-                                    className="relative w-full overflow-hidden rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs transition hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 disabled:opacity-50">
-                                    <div className="absolute inset-y-0 left-0 bg-zinc-500/10 transition-colors duration-300" style={{ width: pc + '%' }} />
+                                    className="relative w-full overflow-hidden rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs transition-colors duration-150 hover:border-dim/60 disabled:opacity-50">
+                                    <div className="absolute inset-y-0 left-0 bg-ink/10 transition-[width] duration-300" style={{ width: pc + '%' }} />
                                     <div className="relative flex items-center justify-between gap-2">
-                                      <span className="flex items-center gap-1.5 font-medium text-ink dark:text-zinc-100">
-                                        {mine && <span className="text-zinc-600 dark:text-zinc-300 text-xs">✓</span>}
+                                      <span className="flex items-center gap-1.5 font-medium text-ink">
+                                        {mine && <span className="text-inksoft text-xs">✓</span>}
                                         <span>{opt}</span>
                                       </span>
-                                      <span className="font-mono text-xs text-inksoft">{pc}%</span>
+                                      <span className="font-mono text-xs text-inksoft">{count} suara</span>
                                     </div>
                                   </button>
                                 )
@@ -383,8 +389,8 @@ export default function Chat() {
                             </div>
                             {!poll.closed && canClosePoll(poll) && (
                               <div className="flex justify-end mt-2">
-                                <button onClick={() => closePoll(poll.id)} className="text-xs font-medium text-dim hover:text-lapangan dark:hover:text-rose-400 flex items-center gap-1">
-                                  <Lock className="h-3 w-3" strokeWidth={1.5} /> Tutup Voting
+                                <button onClick={() => closePoll(poll.id)} className="text-xs font-medium text-dim hover:text-lapangan flex items-center gap-1">
+                                  <Lock className="h-3 w-3" strokeWidth={1.5} /> Tutup voting
                                 </button>
                               </div>
                             )}
@@ -392,17 +398,22 @@ export default function Chat() {
                         )
                       })()}
 
-                      {/* Action Toolbar */}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <button onClick={() => toTask(m)}
-                          className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-inksoft hover:border-zinc-300 hover:text-ink dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition">
+                      {/* Aksi pesan: tenang, muncul saat hover/fokus atau tombol titik tiga */}
+                      <button onClick={() => setAksiTerbuka(aksiTerbuka === m.id ? null : m.id)}
+                        aria-expanded={aksiTerbuka === m.id} aria-label="Aksi pesan" title="Aksi pesan"
+                        className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-md text-dim opacity-70 hover:bg-subtle hover:text-ink focus:opacity-100 transition-colors duration-150">
+                        <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                      </button>
+                      <div className={'mt-2 flex-wrap items-center gap-2 ' + (aksiTerbuka === m.id ? 'flex' : 'hidden group-hover:flex group-focus-within:flex')}>
+                        <button onClick={() => { setAksiTerbuka(null); toTask(m) }}
+                          className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-150">
                           <BellPlus className="h-3 w-3" strokeWidth={1.5} />
                           <span>Jadikan tugas</span>
                         </button>
-                        <button onClick={() => setReplyTo(m)} className="text-xs text-dim hover:text-ink dark:hover:text-zinc-200 flex items-center gap-1">
+                        <button onClick={() => { setAksiTerbuka(null); setReplyTo(m) }} className="text-xs text-dim hover:text-ink flex items-center gap-1">
                           <Reply className="h-3 w-3" strokeWidth={1.5} /> Balas
                         </button>
-                        <button onClick={() => pinMsg(m)} className="text-xs text-dim hover:text-ink dark:hover:text-zinc-200 flex items-center gap-1">
+                        <button onClick={() => { setAksiTerbuka(null); pinMsg(m) }} className="text-xs text-dim hover:text-ink flex items-center gap-1">
                           <Pin className="h-3 w-3" strokeWidth={1.5} /> Sematkan
                         </button>
                       </div>
@@ -414,18 +425,18 @@ export default function Chat() {
 
             {/* Reply Banner */}
             {replyTo && (
-              <div className="flex items-center justify-between border-t border-line bg-subtle px-4 py-1.5 text-xs text-inksoft dark:border-zinc-800 dark:bg-zinc-950">
-                <span className="truncate">Membalas <strong className="text-ink dark:text-zinc-200">{replyTo.name}</strong>: <span className="opacity-70">{replyTo.text.slice(0, 40)}</span></span>
+              <div className="flex items-center justify-between border-t border-line bg-subtle px-4 py-1.5 text-xs text-inksoft">
+                <span className="truncate">Membalas <strong className="text-ink">{replyTo.name}</strong>: <span className="opacity-70">{replyTo.text.slice(0, 40)}</span></span>
                 <button onClick={() => setReplyTo(null)} className="text-dim hover:text-ink"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
               </div>
             )}
 
             {/* File terpilih (pratinjau sebelum kirim) */}
             {file && (
-              <div className="flex items-center justify-between border-t border-line bg-subtle px-4 py-2 text-xs text-inksoft dark:border-zinc-800 dark:bg-zinc-950">
+              <div className="flex items-center justify-between border-t border-line bg-subtle px-4 py-2 text-xs text-inksoft">
                 <span className="flex items-center gap-2 truncate">
                   <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-                  <span className="truncate font-medium text-ink dark:text-zinc-200">{file.name}</span>
+                  <span className="truncate font-medium text-ink">{file.name}</span>
                   <span className="text-dim shrink-0">· {fmtSize(file.size)}</span>
                 </span>
                 <button type="button" title="Hapus lampiran" onClick={() => { setFile(null); if (document.getElementById('zk-file')) document.getElementById('zk-file').value = '' }} className="text-dim hover:text-ink shrink-0 ml-2"><X className="h-3.5 w-3.5" strokeWidth={1.5} /></button>
@@ -433,19 +444,19 @@ export default function Chat() {
             )}
 
             {/* Composer */}
-            <form onSubmit={send} className="border-t border-line p-3 dark:border-zinc-800 flex items-center gap-2">
+            <form onSubmit={send} className="border-t border-line p-3 flex items-center gap-2">
               <button type="button" onClick={() => setPollMode(true)} title="Buat voting"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-dim hover:border-zinc-400 hover:text-ink transition dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-dim hover:border-dim/60 hover:text-ink transition-colors duration-150">
                 <Vote className="w-4 h-4" strokeWidth={1.5} />
               </button>
-              <label title="Kirim file" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-dim hover:border-zinc-400 hover:text-ink cursor-pointer transition dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+              <label title="Kirim file" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-dim hover:border-dim/60 hover:text-ink cursor-pointer transition-colors duration-150">
                 <FileText className="w-4 h-4" strokeWidth={1.5} />
                 <input id="zk-file" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx" className="hidden" onChange={e => setFile(e.target.files[0])} />
               </label>
               <input value={text} onChange={e => setText(e.target.value)}
-                placeholder={'Tulis pesan di #' + activeChannel.name + '…'}
-                className="w-full rounded-lg border border-line bg-subtle px-4 py-2 text-xs sm:text-sm text-ink placeholder-dim focus:border-zinc-400 focus:bg-surface focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-white transition" />
-              <button type="submit" className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 transition shrink-0 dark:bg-zinc-100 dark:text-zinc-900">
+                placeholder={'Tulis pesan di #' + namaKanal(activeChannel) + '…'}
+                className="w-full rounded-lg border border-line bg-subtle px-4 py-2 text-xs sm:text-sm text-ink placeholder-dim focus:border-lapangan focus:bg-surface focus:outline-none transition-colors duration-150" />
+              <button type="submit" className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-xs font-medium text-surface hover:opacity-90 transition-colors duration-150 shrink-0">
                 <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                 <span className="hidden sm:inline">Kirim</span>
               </button>
@@ -453,24 +464,24 @@ export default function Chat() {
 
             {/* Poll Composer */}
             {pollMode && (
-              <div className="border-t border-line p-3 space-y-2 bg-subtle dark:bg-zinc-950/60 dark:border-zinc-800">
+              <div className="border-t border-line p-3 space-y-2 bg-subtle">
                 <div className="flex items-center justify-between text-xs font-semibold text-inksoft">
-                  <span>Buat voting di #{activeChannel.name}</span>
+                  <span>Buat voting di #{namaKanal(activeChannel)}</span>
                   <button onClick={() => setPollMode(false)} className="text-dim hover:text-ink">Batal</button>
                 </div>
                 <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Pertanyaan untuk tim…"
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-ink" />
+                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium focus:border-lapangan focus:outline-none" />
                 {pollOpts.map((o, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <span className="text-xs font-mono text-dim w-4 text-center">{i + 1}.</span>
                     <input value={o} onChange={e => setPollOpts(pollOpts.map((x, j) => j === i ? e.target.value : x))}
                       placeholder={'Pilihan ' + (i + 1)}
-                      className="flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-ink" />
+                      className="flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] focus:border-lapangan focus:outline-none" />
                   </div>
                 ))}
                 <div className="flex items-center gap-2">
                   <button type="button" onClick={() => setPollOpts([...pollOpts, ''])} className="text-xs font-medium text-inksoft hover:underline">+ Pilihan baru</button>
-                  <button type="submit" onClick={send} className="ml-auto px-4 py-2 rounded-lg bg-ink text-white text-xs font-semibold hover:opacity-90 transition">Publikasikan</button>
+                  <button type="submit" onClick={send} className="ml-auto px-4 py-2 rounded-lg bg-ink text-surface text-xs font-semibold hover:opacity-90 transition-colors duration-150">Publikasikan</button>
                 </div>
               </div>
             )}

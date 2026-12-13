@@ -18,7 +18,7 @@ export default function ExpensesMod() {
   }
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto">
-      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Pengeluaran tim</h1>
+      <h1 className="text-xl font-semibold text-ink mb-5">Pengeluaran tim</h1>
       <form onSubmit={add} className="card p-5 mb-4 flex flex-wrap gap-2 items-end">
         <div className="flex flex-col gap-1"><Label>Keterangan</Label>
           <Input required value={form.desc} onChange={e=>setForm({...form,desc:e.target.value})} className="w-56" placeholder="mis. BBM survey"/></div>
