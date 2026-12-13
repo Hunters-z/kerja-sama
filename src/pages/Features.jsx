@@ -3,13 +3,14 @@ import { loadDB, saveDB, currentUser } from '@/lib/db.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Card } from '@/components/ui/card.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
+import { Megaphone, Clock, Package, Wallet, MessagesSquare } from 'lucide-react'
 
 const CATALOG = [
-  { key:'announcements', icon:'📣', name:'Pengumuman', desc:'Admin kirim pengumuman ke seluruh tim' },
-  { key:'attendance', icon:'⏰', name:'Absen Hadir', desc:'Anggota absen masuk/pulang dengan waktu tercatat' },
-  { key:'inventory', icon:'📦', name:'Inventori Lapangan', desc:'Catat peralatan & stok barang tim' },
-  { key:'expenses', icon:'💸', name:'Pengeluaran Tim', desc:'Catat biaya operasional lapangan' },
-  { key:'chat', icon:'💬', name:'Chat Tim', desc:'Pesan, voting, dan kirim file dalam tim' },
+  { key:'announcements', icon:Megaphone, name:'Pengumuman', desc:'Admin kirim pengumuman ke seluruh tim' },
+  { key:'attendance', icon:Clock, name:'Absen hadir', desc:'Anggota absen masuk/pulang dengan waktu tercatat' },
+  { key:'inventory', icon:Package, name:'Inventori lapangan', desc:'Catat peralatan & stok barang tim' },
+  { key:'expenses', icon:Wallet, name:'Pengeluaran tim', desc:'Catat biaya operasional lapangan' },
+  { key:'chat', icon:MessagesSquare, name:'Diskusi tim', desc:'Pesan, voting, dan kirim file dalam tim' },
 ]
 export default function Features() {
   const [db, setDb] = useState(loadDB())
@@ -20,19 +21,19 @@ export default function Features() {
     window.dispatchEvent(new Event('zk-features-changed'))
   }
   return (
-    <div className="p-4 md:p-7 max-w-4xl mx-auto">
-      <h1 className="font-disp text-lg md:text-xl font-extrabold mb-1">Toko Fitur</h1>
-      <p className="text-inksoft text-[13px] mb-5">{user.role==='admin' ? 'Aktifkan modul yang tim Anda butuhkan — menu muncul otomatis.' : 'Modul aktif di tim Anda (dikelola admin).'}</p>
-      <div className="grid md:grid-cols-2 gap-3.5">
+    <div className="p-4 md:p-8 max-w-4xl mx-auto">
+      <h1 className="text-xl font-semibold text-ink dark:text-white mb-1">Modul tim</h1>
+      <p className="text-inksoft text-[13px] mb-5">{user.role==='admin' ? 'Aktifkan modul yang tim butuhkan, menu muncul otomatis.' : 'Modul aktif di tim Anda, dikelola admin.'}</p>
+      <div className="grid md:grid-cols-2 gap-4">
         {CATALOG.map(f=>(
-          <Card key={f.key} className={'p-5 flex gap-3.5 '+(db.features[f.key]?'ring-2 ring-blue/40':'')}>
-            <div className="w-11 h-11 rounded-xl bg-zinc-soft grid place-items-center text-xl shrink-0">{f.icon}</div>
+          <Card key={f.key} className={'p-5 flex gap-4 '+(db.features[f.key]?'ring-2 ring-lapangan/40':'')}>
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-subtle text-inksoft dark:border-zinc-700 dark:bg-zinc-800"><f.icon className="h-[18px] w-[18px]" strokeWidth={1.5}/></div>
             <div className="min-w-0">
-              <b className="text-[14.5px]">{f.name}</b>
-              <p className="text-[12.5px] text-inksoft mt-0.5">{f.desc}</p>
-              <div className="mt-2.5">
+              <b className="text-sm">{f.name}</b>
+              <p className="text-[13px] text-inksoft mt-0.5">{f.desc}</p>
+              <div className="mt-2">
                 {user.role==='admin'
-                  ? <Button onClick={()=>toggle(f.key)} size="sm" variant="ghost" className={'rounded-full h-6 px-2.5 text-[10px] font-bold '+(db.features[f.key]?'bg-green-soft text-emerald-700 hover:bg-green hover:text-white':'bg-line text-inksoft hover:bg-card2')}>{db.features[f.key]?'Aktif — klik matikan':'Nonaktif — klik aktifkan'}</Button>
+                  ? <Button onClick={()=>toggle(f.key)} size="sm" variant="ghost" className={'h-8 rounded-lg px-3 text-xs font-medium '+(db.features[f.key]?'bg-green-soft text-green-700 hover:bg-green hover:text-white':'bg-subtle text-inksoft hover:bg-card2')}>{db.features[f.key]?'Aktif, klik untuk matikan':'Nonaktif, klik untuk aktifkan'}</Button>
                   : <Badge variant={db.features[f.key]?'success':'secondary'}>{db.features[f.key]?'Aktif':'Nonaktif'}</Badge>}
               </div>
             </div>

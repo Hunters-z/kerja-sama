@@ -137,40 +137,40 @@ export default function AttendanceMod() {
   const todayAll = list.filter(a=>new Date(a.in).toDateString()===today)
   const displayName = a => nameById[a.userId] || db.users.find(u=>u.id===a.userId)?.name || a.userId
   return (
-    <div className="p-4 md:p-7 max-w-3xl mx-auto">
-      <h1 className="font-disp text-lg md:text-xl font-extrabold mb-5">⏰ Absen Hadir</h1>
+    <div className="p-4 md:p-8 max-w-3xl mx-auto">
+      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Absen hadir</h1>
       <Card className="p-6 text-center mb-4">
-        <div className="text-inksoft text-[13px]">{attLoading ? 'Memuat daftar hadir online…' : mine ? (mine.out ? `Absensi hari ini lengkap ✓ (masuk: ${methodLabel(mine.methodIn)||'—'}, pulang: ${methodLabel(mine.methodOut)||'—'})` : `Masuk ${new Date(mine.in).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})} (${methodLabel(mine.methodIn)||'—'}) — tinggal absen pulang`) : 'Belum absen hari ini'}</div>
-        {attError && <p className="text-[12px] text-red-600 dark:text-red-400 mt-2">{attError}</p>}
+        <div className="text-inksoft text-[13px]">{attLoading ? 'Memuat daftar hadir online…' : mine ? (mine.out ? `Absensi hari ini lengkap (masuk: ${methodLabel(mine.methodIn)||'—'}, pulang: ${methodLabel(mine.methodOut)||'—'})` : `Masuk ${new Date(mine.in).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})} (${methodLabel(mine.methodIn)||'—'}) — tinggal absen pulang`) : 'Belum absen hari ini'}</div>
+        {attError && <p className="text-xs text-red-600 dark:text-red-400 mt-2">{attError}</p>}
         {!verifying ? (
-          <Button onClick={()=>{ setVerifying(true); setErr(''); setPw('') }} disabled={attLoading || !!(mine&&mine.out)} className="w-full h-12 mt-3 text-[14px]">
-            {mine ? (mine.out ? 'Selesai' : 'Absen Pulang') : 'Absen Masuk'}
+          <Button onClick={()=>{ setVerifying(true); setErr(''); setPw('') }} disabled={attLoading || !!(mine&&mine.out)} className="w-full h-12 mt-3 text-sm">
+            {mine ? (mine.out ? 'Selesai' : 'Absen pulang') : 'Absen masuk'}
           </Button>
         ) : (
           <div className="mt-4 text-left">
-            <p className="text-[13px] font-semibold mb-2">Verifikasi identitas untuk Absen {action==='in' ? 'Masuk' : 'Pulang'}</p>
+            <p className="text-[13px] font-semibold mb-2">Verifikasi identitas untuk absen {action==='in' ? 'masuk' : 'pulang'}</p>
             {fpAvailable ? (
-              <Button onClick={verifyFingerprint} disabled={busy} className="w-full h-12 text-[14px]">👆 Verifikasi dengan Fingerprint</Button>
+              <Button onClick={verifyFingerprint} disabled={busy} className="w-full h-12 text-sm">Verifikasi dengan fingerprint</Button>
             ) : (
-              <p className="text-[12px] text-inksoft mb-2">Fingerprint belum terdaftar di perangkat ini — daftarkan di halaman Tim. Sementara itu, verifikasi dengan kata sandi.</p>
+              <p className="text-xs text-inksoft mb-2">Fingerprint belum terdaftar di perangkat ini — daftarkan di halaman Tim. Sementara itu, verifikasi dengan kata sandi.</p>
             )}
-            <div className="flex items-center gap-2 my-3"><span className="h-px flex-1 bg-line"/><span className="text-[11px] text-inksoft">atau kata sandi</span><span className="h-px flex-1 bg-line"/></div>
+            <div className="flex items-center gap-2 my-3"><span className="h-px flex-1 bg-line"/><span className="text-xs text-inksoft">atau kata sandi</span><span className="h-px flex-1 bg-line"/></div>
             <input type="password" value={pw} onChange={e=>setPw(e.target.value)}
               onKeyDown={e=>{ if(e.key==='Enter') verifyPassword() }}
-              placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-xl border border-line bg-white dark:bg-zinc-900 text-[14px] outline-none" />
-            <Button onClick={verifyPassword} disabled={busy} variant="outline" className="w-full h-11 mt-2 text-[14px]">Verifikasi dengan Kata Sandi</Button>
-            {err && <p className="text-[12px] text-red-600 dark:text-red-400 mt-2">{err}</p>}
-            <button onClick={()=>{ setVerifying(false); setErr(''); setPw('') }} className="w-full mt-2 text-[12px] text-inksoft hover:text-zinc-800 font-semibold py-1">Batal</button>
+              placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-lg border border-line bg-white dark:bg-zinc-900 text-sm outline-none" />
+            <Button onClick={verifyPassword} disabled={busy} variant="outline" className="w-full h-11 mt-2 text-sm">Verifikasi dengan kata sandi</Button>
+            {err && <p className="text-xs text-red-600 dark:text-red-400 mt-2">{err}</p>}
+            <button onClick={()=>{ setVerifying(false); setErr(''); setPw('') }} className="w-full mt-2 text-xs text-inksoft hover:text-zinc-800 font-semibold py-1">Batal</button>
           </div>
         )}
       </Card>
       <Card className="p-5">
-        <h3 className="font-disp font-bold text-[14px] mb-2">Hadir hari ini ({todayAll.length}){sbMode ? ' · online' : ''}</h3>
-        {sbMode && <p className="text-[11px] text-inksoft mb-2">Cara verifikasi di bawah ini dilaporkan oleh pengguna (self-reported) — bukan bukti biometrik yang diverifikasi server.</p>}
+        <h3 className="font-disp font-semibold text-sm mb-2">Hadir hari ini ({todayAll.length}){sbMode ? ' · online' : ''}</h3>
+        {sbMode && <p className="text-xs text-inksoft mb-2">Cara verifikasi di bawah ini dilaporkan oleh pengguna (self-reported) — bukan bukti biometrik yang diverifikasi server.</p>}
         {todayAll.map(a=>(
-          <div key={a._attId || a.userId} className="flex gap-2.5 py-2 text-[13.5px] border-b border-line last:border-0">
+          <div key={a._attId || a.userId} className="flex gap-2 py-2 text-sm border-b border-line last:border-0">
             <b>{displayName(a)}</b>
-            <span className="ml-auto text-inksoft text-[12px]">masuk {new Date(a.in).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}{methodLabel(a.methodIn) ? ` · ${methodLabel(a.methodIn)}` : ''}{a.out && ` · pulang ${new Date(a.out).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}${methodLabel(a.methodOut) ? ` · ${methodLabel(a.methodOut)}` : ''}`}</span>
+            <span className="ml-auto text-inksoft text-xs">masuk {new Date(a.in).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}{methodLabel(a.methodIn) ? ` · ${methodLabel(a.methodIn)}` : ''}{a.out && ` · pulang ${new Date(a.out).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}${methodLabel(a.methodOut) ? ` · ${methodLabel(a.methodOut)}` : ''}`}</span>
           </div>
         ))}
         {todayAll.length===0 && <p className="text-inksoft text-[13px]">Belum ada yang absen.</p>}

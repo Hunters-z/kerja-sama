@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 const Input = React.forwardRef(({ className, type, ...props }, ref) => (
   <input type={type} ref={ref} className={cn(
-    "flex h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm placeholder:text-dim focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+    "flex h-10 w-full rounded-lg border border-line bg-card px-3 py-2 text-sm placeholder:text-dim focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
     className
   )} {...props} />
 ))

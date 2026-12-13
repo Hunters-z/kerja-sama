@@ -3,15 +3,15 @@ import { cva } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
+  "cap transition-colors",
   { variants: { variant: {
-    default: "bg-zinc-soft text-blue",
-    secondary: "bg-card2 text-inksoft",
-    success: "bg-green-soft text-green",
-    warning: "bg-gold-soft text-gold",
-    destructive: "bg-red-soft text-red",
-    violet: "bg-violet-soft text-violet",
-    outline: "border border-line text-inksoft",
+    default: "border-line bg-surface text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    secondary: "border-line bg-subtle text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    success: "border-green/40 bg-green-soft text-green",
+    warning: "border-gold/40 bg-gold-soft text-gold",
+    destructive: "border-red/40 bg-red-soft text-red",
+    violet: "border-lapangan/40 bg-lapangan-soft text-lapangan-dark",
+    outline: "border-line text-inksoft dark:border-zinc-700",
   } }, defaultVariants: { variant: "default" } }
 )
 function Badge({ className, variant, ...props }) {

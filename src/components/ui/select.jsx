@@ -8,7 +8,7 @@ const SelectGroup = SelectPrimitive.Group
 
 const SelectTrigger = React.forwardRef(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Trigger ref={ref} className={cn(
-    "flex h-10 w-full items-center justify-between rounded-xl border border-line bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 [&>span]:truncate",
+    "flex h-10 w-full items-center justify-between rounded-lg border border-line bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 [&>span]:truncate",
     className
   )} {...props}>
     {children}
@@ -22,7 +22,7 @@ SelectTrigger.displayName = "SelectTrigger"
 const SelectContent = React.forwardRef(({ className, children, position = "popper", ...props }, ref) => (
   <SelectPrimitive.Portal>
     <SelectPrimitive.Content ref={ref} position={position} className={cn(
-      "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-xl border border-line bg-card text-ink shadow-pop animate-pop-in",
+      "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-lg border border-line bg-card text-ink shadow-pop animate-pop-in",
       position === "popper" && "w-full min-w-[var(--radix-select-trigger-width)]",
       className
     )} {...props}>
@@ -36,7 +36,7 @@ SelectContent.displayName = "SelectContent"
 
 const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Item ref={ref} className={cn(
-    "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-2 pr-8 text-sm outline-none focus:bg-zinc-soft focus:text-blue data-[disabled]:opacity-50",
+    "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-2 pr-8 text-sm outline-none focus:bg-subtle focus:text-ink data-[disabled]:opacity-50",
     className
   )} {...props}>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

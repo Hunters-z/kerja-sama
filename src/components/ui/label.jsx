@@ -3,7 +3,7 @@ import * as LabelPrimitive from "@radix-ui/react-label"
 import { cn } from "@/lib/utils"
 
 const Label = React.forwardRef(({ className, ...props }, ref) => (
-  <LabelPrimitive.Root ref={ref} className={cn("text-xs font-bold text-inksoft", className)} {...props} />
+  <LabelPrimitive.Root ref={ref} className={cn("text-[13px] font-medium text-inksoft", className)} {...props} />
 ))
 Label.displayName = "Label"
 export { Label }

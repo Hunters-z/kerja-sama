@@ -5,18 +5,21 @@ export default {
   theme: {
     extend: {
       colors: {
-        // legacy aliases (masih dipakai beberapa modul)
+        // Ramp kertas hangat: zinc dihangatkan tipis ke arah kertas/buku catatan.
         bg:'hsl(var(--zk-canvas))', card:'hsl(var(--zk-surface))', card2:'hsl(var(--zk-subtle))', line:'hsl(var(--zk-line))',
         ink:'hsl(var(--zk-ink))', inksoft:'hsl(var(--zk-inksoft))', dim:'hsl(var(--zk-dim))',
-        blue:{DEFAULT:'#4F46E5',dark:'#4338CA',soft:'#EEF0FB'},
-        green:{DEFAULT:'#16A34A',soft:'#ECFDF3'},
-        gold:{DEFAULT:'#D97706',soft:'#FEF3E2'},
-        amber:{DEFAULT:'#D97706',soft:'#FEF3E2'},
-        red:{DEFAULT:'#DC2626',soft:'#FDECEC'},
-        violet:{DEFAULT:'#4F46E5',soft:'#EEF0FB'},
-        // palet editorial Kerja Sama
+        // Satu aksen lapangan (oranye keselamatan tua): aksi utama + tenggat hari ini/lewat.
+        lapangan:{
+          DEFAULT:'rgb(var(--zk-accent) / <alpha-value>)',
+          dark:'rgb(var(--zk-accent-dark) / <alpha-value>)',
+          soft:'rgb(var(--zk-accent-soft) / <alpha-value>)',
+        },
+        // Semantik diturunkan nadanya, hanya untuk makna status/galat.
+        green:{DEFAULT:'#15803D',soft:'#EDF6EF'},
+        gold:{DEFAULT:'#B45309',soft:'#FBF1E2'},
+        amber:{DEFAULT:'#B45309',soft:'#FBF1E2'},
+        red:{DEFAULT:'#B91C1C',soft:'#FBEDED'},
         canvas:'hsl(var(--zk-canvas))', surface:'hsl(var(--zk-surface))', subtle:'hsl(var(--zk-subtle))', hairline:'hsl(var(--zk-line))',
-        indigo2:'#4F46E5',
         border:'hsl(var(--border))',
         input:'hsl(var(--input))',
         ring:'hsl(var(--ring))',
@@ -29,23 +32,30 @@ export default {
         accent:{ DEFAULT:'hsl(var(--accent))', foreground:'hsl(var(--accent-foreground))' },
         popover:{ DEFAULT:'hsl(var(--popover))', foreground:'hsl(var(--popover-foreground))' },
       },
-      fontFamily: { sans:['Inter','-apple-system','sans-serif'], disp:['Inter','sans-serif'], body:['Inter','sans-serif'], mono:['"JetBrains Mono"','monospace'] },
+      fontFamily: {
+        sans:['"Figtree Variable"','Figtree','-apple-system','"Segoe UI"','sans-serif'],
+        disp:['"Figtree Variable"','Figtree','-apple-system','sans-serif'],
+        body:['"Figtree Variable"','Figtree','-apple-system','sans-serif'],
+        mono:['"JetBrains Mono"','ui-monospace','monospace'],
+      },
       boxShadow: {
-        hairline:'0 1px 2px 0 rgba(24, 24, 27, 0.03)',
-        float:'0 12px 32px -4px rgba(24, 24, 27, 0.08), 0 0 0 1px rgba(228, 228, 231, 0.8)',
-        soft:'0 1px 2px 0 rgba(24, 24, 27, 0.03)',
-        pop:'0 12px 32px -4px rgba(24,24,27,.14)',
+        hairline:'0 1px 2px 0 rgba(32, 26, 23, 0.04)',
+        float:'0 12px 32px -4px rgba(32, 26, 23, 0.10), 0 0 0 1px rgba(231, 224, 214, 0.9)',
+        soft:'0 1px 2px 0 rgba(32, 26, 23, 0.04)',
+        pop:'0 12px 32px -4px rgba(32,26,23,.14)',
       },
       borderRadius: { lg:'var(--radius)', md:'calc(var(--radius) - 2px)', sm:'calc(var(--radius) - 4px)' },
       keyframes: {
         'overlay-in': { from:{opacity:0}, to:{opacity:1} },
-        'content-in': { from:{opacity:0,transform:'translate(-50%,-48%) scale(.96)'}, to:{opacity:1,transform:'translate(-50%,-50%) scale(1)'} },
-        'pop-in': { from:{opacity:0,transform:'scale(.95)'}, to:{opacity:1,transform:'scale(1)'} },
+        'content-in': { from:{opacity:0,transform:'translate(-50%,-48%) scale(.98)'}, to:{opacity:1,transform:'translate(-50%,-50%) scale(1)'} },
+        'pop-in': { from:{opacity:0,transform:'scale(.97)'}, to:{opacity:1,transform:'scale(1)'} },
+        'enter': { from:{opacity:0,transform:'translateY(8px)'}, to:{opacity:1,transform:'translateY(0)'} },
       },
       animation: {
-        'overlay-in':'overlay-in .15s ease-out',
-        'content-in':'content-in .18s ease-out',
-        'pop-in':'pop-in .12s ease-out',
+        'overlay-in':'overlay-in .16s cubic-bezier(0.22, 1, 0.36, 1)',
+        'content-in':'content-in .2s cubic-bezier(0.22, 1, 0.36, 1)',
+        'pop-in':'pop-in .16s cubic-bezier(0.22, 1, 0.36, 1)',
+        'enter':'enter .32s cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },

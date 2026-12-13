@@ -17,9 +17,9 @@ export default function InventoryMod() {
   }
   const adj = (id, d) => { const next={...db, inventory:db.inventory.map(i=>i.id===id?{...i,qty:Math.max(0,i.qty+d)}:i)}; saveDB(next); setDb(next) }
   return (
-    <div className="p-4 md:p-7 max-w-3xl mx-auto">
-      <h1 className="font-disp text-lg md:text-xl font-extrabold mb-5">📦 Inventori Lapangan</h1>
-      <form onSubmit={add} className="card p-5 mb-4 flex flex-wrap gap-2.5 items-end">
+    <div className="p-4 md:p-8 max-w-3xl mx-auto">
+      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Inventori lapangan</h1>
+      <form onSubmit={add} className="card p-5 mb-4 flex flex-wrap gap-2 items-end">
         <div className="flex flex-col gap-1"><Label>Barang</Label>
           <Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} className="w-56" placeholder="mis. Drone, GPS, Tenda"/></div>
         <div className="flex flex-col gap-1"><Label>Jumlah</Label>
@@ -29,12 +29,12 @@ export default function InventoryMod() {
       <Card className="p-5">
         {items.length===0 && <p className="text-inksoft text-[13px]">Belum ada barang tercatat.</p>}
         {items.map(i=>(
-          <div key={i.id} className="flex items-center gap-3 py-2.5 border-b border-line last:border-0 text-[13.5px]">
+          <div key={i.id} className="flex items-center gap-3 py-2 border-b border-line last:border-0 text-sm">
             <b>{i.name}</b>
             <div className="ml-auto flex items-center gap-2">
               <Button onClick={()=>adj(i.id,-1)} variant="outline" size="icon" className="w-7 h-7 rounded-lg">−</Button>
-              <b className="w-10 text-center">{i.qty}</b>
-              <Button onClick={()=>adj(i.id,1)} size="icon" className="w-7 h-7 rounded-lg bg-zinc-soft text-zinc-dark hover:bg-blue hover:text-white shadow-none">+</Button>
+              <span className="w-10 text-center font-mono font-medium">{i.qty}</span>
+              <Button onClick={()=>adj(i.id,1)} size="icon" className="w-7 h-7 rounded-lg bg-zinc-soft text-zinc-dark hover:bg-lapangan hover:text-white shadow-none">+</Button>
             </div>
           </div>
         ))}

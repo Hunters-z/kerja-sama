@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
+import { fmtDate } from '@/lib/format.js'
 import { taskPct } from './Dashboard.jsx'
 import { Plus, CalendarDays, ListChecks } from 'lucide-react'
 
@@ -39,29 +40,29 @@ export default function Projects() {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
         <div>
-          <h1 className="text-base sm:text-lg font-semibold text-ink dark:text-white">Proyek & Progres Pekerjaan</h1>
+          <h1 className="text-xl font-semibold text-ink dark:text-white">Proyek dan progres</h1>
           <p className="text-xs text-inksoft mt-0.5">Persentase penyelesaian dihitung otomatis dari status & langkah kerja tiap tugas.</p>
         </div>
-        <button onClick={()=>setModal(true)} className="btn-dark self-start sm:self-auto !px-3.5 !py-2"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Proyek Baru</button>
+        <button onClick={()=>setModal(true)} className="btn-dark self-start sm:self-auto !px-4 !py-2"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Proyek Baru</button>
       </div>
 
       <div className="rounded-xl border border-line bg-surface p-5 shadow-hairline dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-3">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-dim">Akumulasi Seluruh Ruang Kerja</span>
-            <div className="mt-1 flex items-baseline gap-2.5">
+            <span className="text-xs font-semibold text-dim">Akumulasi Seluruh Ruang Kerja</span>
+            <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-2xl sm:text-3xl font-semibold text-ink dark:text-white">{overall}%</span>
               <span className="text-xs text-inksoft">{tasks.filter(t=>t.status==='Done').length} dari {tasks.length} pekerjaan selesai</span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-700">{tasks.filter(t=>t.status==='Done').length} Selesai</span>
-            <span className="rounded-full bg-zinc-50 px-2.5 py-0.5 font-medium text-zinc-700">{tasks.filter(t=>t.status==='On Progress'||t.status==='Review').length} Berjalan</span>
-            <span className="rounded-full bg-subtle px-2.5 py-0.5 font-medium text-inksoft">{tasks.filter(t=>t.status==='To Do').length} Belum Mulai</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="cap border-green/40 bg-green-soft text-green">{tasks.filter(t=>t.status==='Done').length} selesai</span>
+            <span className="cap border-lapangan/50 bg-lapangan-soft text-lapangan-dark">{tasks.filter(t=>t.status==='On Progress'||t.status==='Review').length} berjalan</span>
+            <span className="cap border-line bg-surface text-inksoft dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{tasks.filter(t=>t.status==='To Do').length} belum mulai</span>
           </div>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-          <div className="h-full rounded-full bg-ink dark:bg-zinc-100 transition-all" style={{width:overall+'%'}}/>
+          <div className="h-full rounded-full bg-ink dark:bg-zinc-100" style={{width:overall+'%'}}/>
         </div>
       </div>
 
@@ -73,32 +74,32 @@ export default function Projects() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold text-ink dark:text-white">{p.name}</h3>
-                    {p.percent===100 && p.total>0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">Tuntas</span>}
+                    {p.percent===100 && p.total>0 && <span className="cap border-green/40 bg-green-soft text-green">Tuntas</span>}
                   </div>
                   <p className="mt-0.5 text-xs text-inksoft dark:text-zinc-400">{p.description}</p>
                 </div>
                 <span className="font-mono text-base font-semibold text-ink dark:text-white shrink-0">{p.percent}%</span>
               </div>
               <div className="mt-3 mb-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline dark:bg-zinc-800">
-                <div className={'h-full rounded-full transition-all duration-300 '+(p.percent===100 && p.total>0?'bg-emerald-600':'bg-ink dark:bg-zinc-100')} style={{width:p.percent+'%'}}/>
+                <div className={'h-full rounded-full '+(p.percent===100 && p.total>0?'bg-green-700':'bg-ink dark:bg-zinc-100')} style={{width:p.percent+'%'}}/>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-inksoft mb-4">
+              <div className="flex items-center justify-between text-xs text-inksoft mb-4">
                 <span className="font-mono">{p.completed}/{p.total} pekerjaan selesai</span>
-                {p.deadline ? <span className="flex items-center gap-1 font-mono text-[10px] text-dim"><CalendarDays className="h-3 w-3" strokeWidth={1.5}/>{p.deadline}</span> : <span/>}
+                {p.deadline ? <span className="flex items-center gap-1 font-mono text-xs text-dim"><CalendarDays className="h-3.5 w-3.5" strokeWidth={1.5}/>{fmtDate(p.deadline)}</span> : <span/>}
               </div>
               <div className="border-t border-line pt-3 dark:border-zinc-800">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-dim">Daftar Pekerjaan</span>
-                  <button onClick={()=>delProject(p)} className="text-[11px] font-medium text-dim hover:text-rose-600">Hapus Proyek</button>
+                  <span className="text-xs font-semibold text-dim">Daftar Pekerjaan</span>
+                  <button onClick={()=>delProject(p)} className="text-xs font-medium text-dim hover:text-lapangan">Hapus Proyek</button>
                 </div>
                 <div className="space-y-1.5">
                   {p.tasks.map(t=>(
                     <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-canvas dark:hover:bg-zinc-800/50">
                       <span className={'text-xs truncate '+(t.status==='Done'?'line-through text-dim':'text-ink dark:text-zinc-200')}>{t.title}</span>
-                      <span className="font-mono text-[10px] text-dim shrink-0">{taskPct(t)}%</span>
+                      <span className="font-mono text-xs text-dim shrink-0">{taskPct(t)}%</span>
                     </div>
                   ))}
-                  {p.tasks.length===0 && <p className="py-3 text-center text-[11px] text-dim">Belum ada pekerjaan di proyek ini.</p>}
+                  {p.tasks.length===0 && <p className="py-3 text-center text-xs text-dim">Belum ada pekerjaan di proyek ini.</p>}
                 </div>
               </div>
             </div>
@@ -110,11 +111,11 @@ export default function Projects() {
 
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
         <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={addProject} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
-          <h3 className="text-sm font-semibold text-ink dark:text-white">Proyek Baru</h3>
+        <form onSubmit={addProject} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Proyek baru</h3>
           <input required autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Nama proyek..." className="field !text-sm font-medium"/>
           <textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})} rows={2} placeholder="Deskripsi singkat..." className="field"/>
-          <label className="space-y-1 block"><span className="text-[11px] font-medium text-inksoft">Tenggat Proyek</span>
+          <label className="space-y-1 block"><span className="text-xs font-medium text-inksoft">Tenggat Proyek</span>
             <input type="date" value={form.deadline} onChange={e=>setForm({...form,deadline:e.target.value})} className="field font-mono"/></label>
           <button type="submit" className="btn-dark w-full !py-2">Buat Proyek</button>
         </form>

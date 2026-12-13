@@ -2,74 +2,90 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Papan tugas mandor / buku catatan lapangan: kertas putih hangat, tinta hitam,
+   garis tabel hairline, satu aksen oranye keselamatan tua untuk yang mendesak. */
 @layer base {
   :root {
-    --background: 240 6% 98%;
-    --foreground: 240 4% 10%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 4% 10%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 4% 10%;
-    --primary: 240 4% 10%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 5% 96%;
-    --secondary-foreground: 240 4% 10%;
-    --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%;
-    --accent: 240 5% 96%;
-    --accent-foreground: 240 4% 10%;
-    --destructive: 0 72% 51%;
+    --background: 40 24% 97%;
+    --foreground: 30 9% 12%;
+    --card: 40 33% 99%;
+    --card-foreground: 30 9% 12%;
+    --popover: 40 33% 99%;
+    --popover-foreground: 30 9% 12%;
+    --primary: 30 9% 12%;
+    --primary-foreground: 40 33% 99%;
+    --secondary: 38 16% 94%;
+    --secondary-foreground: 30 9% 12%;
+    --muted: 38 16% 94%;
+    --muted-foreground: 32 7% 40%;
+    --accent: 38 16% 94%;
+    --accent-foreground: 30 9% 12%;
+    --destructive: 0 70% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 240 6% 90%;
-    --input: 240 6% 90%;
-    --ring: 239 66% 58%;
+    --border: 36 14% 88%;
+    --input: 36 14% 88%;
+    --ring: 17 88% 40%;
     --radius: 0.75rem;
-  }
-  :root {
-    --zk-canvas: 240 6% 98%;
-    --zk-surface: 0 0% 100%;
-    --zk-subtle: 240 5% 96%;
-    --zk-line: 240 6% 90%;
-    --zk-ink: 240 4% 10%;
-    --zk-inksoft: 240 4% 32%;
-    --zk-dim: 240 4% 63%;
+    --zk-canvas: 40 24% 97%;
+    --zk-surface: 40 33% 99%;
+    --zk-subtle: 38 16% 94%;
+    --zk-line: 36 14% 88%;
+    --zk-ink: 30 9% 12%;
+    --zk-inksoft: 32 7% 34%;
+    --zk-dim: 34 6% 44%;
+    --zk-accent: 194 65 12;
+    --zk-accent-dark: 154 52 18;
+    --zk-accent-soft: 253 240 230;
   }
   .dark {
-    --background: 240 8% 7%;
-    --foreground: 240 5% 96%;
-    --card: 240 5% 11%;
-    --card-foreground: 240 5% 96%;
-    --popover: 240 5% 11%;
-    --popover-foreground: 240 5% 96%;
-    --primary: 240 5% 96%;
-    --primary-foreground: 240 6% 10%;
-    --secondary: 240 4% 16%;
-    --secondary-foreground: 240 5% 96%;
-    --muted: 240 4% 16%;
-    --muted-foreground: 240 4% 64%;
-    --accent: 240 4% 16%;
-    --accent-foreground: 240 5% 96%;
-    --border: 240 4% 20%;
-    --input: 240 4% 20%;
-    --ring: 239 70% 64%;
-    --zk-canvas: 240 6% 9%;
-    --zk-surface: 240 5% 11%;
-    --zk-subtle: 240 5% 14%;
-    --zk-line: 240 4% 20%;
-    --zk-ink: 240 5% 96%;
-    --zk-inksoft: 240 4% 70%;
-    --zk-dim: 240 4% 50%;
+    --background: 30 8% 8%;
+    --foreground: 40 18% 94%;
+    --card: 30 7% 11%;
+    --card-foreground: 40 18% 94%;
+    --popover: 30 7% 11%;
+    --popover-foreground: 40 18% 94%;
+    --primary: 40 18% 94%;
+    --primary-foreground: 30 9% 12%;
+    --secondary: 30 6% 16%;
+    --secondary-foreground: 40 18% 94%;
+    --muted: 30 6% 16%;
+    --muted-foreground: 36 9% 68%;
+    --accent: 30 6% 16%;
+    --accent-foreground: 40 18% 94%;
+    --destructive: 0 65% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 30 6% 20%;
+    --input: 30 6% 20%;
+    --ring: 27 96% 61%;
+    --zk-canvas: 30 8% 8%;
+    --zk-surface: 30 7% 11%;
+    --zk-subtle: 30 6% 15%;
+    --zk-line: 30 6% 20%;
+    --zk-ink: 40 18% 94%;
+    --zk-inksoft: 36 9% 72%;
+    --zk-dim: 34 8% 58%;
+    --zk-accent: 251 146 60;
+    --zk-accent-dark: 253 186 116;
+    --zk-accent-soft: 67 32 7;
   }
 }
 @layer base {
   * { @apply border-border; }
-  body { @apply bg-background text-foreground font-sans antialiased; }
+  body { @apply bg-background text-foreground font-sans antialiased; font-size: 14px; }
+  b, strong { font-weight: 600; }
+  .font-mono { font-variant-numeric: tabular-nums; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(161,161,170,.35); border-radius: 9999px; }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(113,113,122,.6); }
+  ::-webkit-scrollbar-thumb { background: rgba(168,152,138,.4); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(140,124,110,.65); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 }
 .card{ @apply bg-card border border-line rounded-xl shadow-hairline; }
-.btn-dark{ @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition active:scale-[.99]; }
-.pill{ @apply text-[11px] font-bold px-2.5 py-1 rounded-full inline-block; }
-.field{ @apply w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink placeholder-dim focus:border-zinc-400 focus:bg-surface focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white; }
+.btn-dark{ @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-white hover:opacity-90 dark:bg-zinc-100 dark:text-zinc-900 transition-colors duration-150 active:scale-[.98]; }
+/* Signature: cap status gaya stempel karet — mono kecil berbingkai tipis,
+   hanya untuk status. Bukan pill. */
+.cap{ @apply inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs font-medium leading-4 whitespace-nowrap; }
+.pill{ @apply cap; }
+.field{ @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink placeholder-dim focus:border-lapangan focus:outline-none focus:ring-2 focus:ring-lapangan/25 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white transition-colors duration-150; }

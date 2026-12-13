@@ -5,6 +5,7 @@ import { webauthnSupported, enroll } from '@/lib/webauthn.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Card } from '@/components/ui/card.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
+import { Fingerprint } from 'lucide-react'
 
 export default function Team() {
   const [db, setDb] = useState(loadDB())
@@ -65,7 +66,7 @@ export default function Team() {
       const credId = await enroll(user)
       refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId}:u)})
       await saveCredId(user.id, credId)
-      setMsg('✓ Fingerprint terdaftar — gunakan untuk login cepat')
+      setMsg('Fingerprint terdaftar. Gunakan untuk masuk cepat.')
     } catch(e) { setMsg(e.name==='NotAllowedError' ? 'Pendaftaran dibatalkan' : 'Gagal: '+(e.message||e.name)) }
     setTimeout(()=>setMsg(''),4000)
   }
@@ -74,30 +75,30 @@ export default function Team() {
   // yang difilter teamId), sehingga satu klik mengasingkan seluruh tim tanpa
   // jalan pulih di UI. ID tim tidak lagi bisa diubah.
   return (
-    <div className="p-4 md:p-7 max-w-4xl mx-auto">
-      <h1 className="font-disp text-lg md:text-xl font-extrabold mb-5">Tim</h1>
-      {msg && <Card className="p-3.5 mb-4 text-[13px] font-bold">{msg}</Card>}
+    <div className="p-4 md:p-8 max-w-4xl mx-auto">
+      <h1 className="text-xl font-semibold text-ink dark:text-white mb-5">Tim</h1>
+      {msg && <Card className="p-4 mb-4 text-[13px] font-semibold">{msg}</Card>}
       <Card className="p-5 mb-4 flex flex-wrap items-center gap-3">
         <div>
-          <div className="text-[11.5px] font-bold text-inksoft uppercase">ID Tim (bagikan ke anggota)</div>
-          <div className="font-disp text-2xl font-extrabold text-blue tracking-wider">{team?.id}</div>
+          <div className="text-xs font-medium text-inksoft">ID tim, bagikan ke anggota baru</div>
+          <div className="mt-1 font-mono text-xl font-medium text-ink dark:text-white">{team?.id}</div>
         </div>
       </Card>
       <Card className="p-5">
-        <h3 className="font-disp font-bold text-[14px] mb-3">Anggota ({members.filter(m=>m.status==='active').length} aktif)</h3>
+        <h3 className="font-semibold text-sm mb-3">Anggota ({members.filter(m=>m.status==='active').length} aktif)</h3>
         {members.map(m=>(
-          <div key={m.id} className="flex items-center gap-3 py-2.5 border-b border-line last:border-0 text-[13.5px]">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-zinc to-zinc text-white grid place-items-center text-[11px] font-bold">{m.name.slice(0,2).toUpperCase()}</div>
-            <div><b>{m.name}</b><div className="text-[11.5px] text-inksoft">@{m.username} · {m.role}</div></div>
+          <div key={m.id} className="flex items-center gap-3 py-2 border-b border-line last:border-0 text-sm">
+            <div className="w-9 h-9 rounded-full bg-zinc-800 text-white grid place-items-center text-xs font-semibold">{m.name.slice(0,2).toUpperCase()}</div>
+            <div><b>{m.name}</b><div className="text-xs text-inksoft">@{m.username} · {m.role}</div></div>
             <div className="ml-auto flex gap-2">
               {m.status==='pending' ? <>
-                <Badge variant="warning">Pending</Badge>
+                <Badge variant="warning">Menunggu persetujuan</Badge>
                 {user.role==='admin' && <>
-                  <Button onClick={()=>approve(m.id)} size="sm" className="rounded-full h-6 px-2.5 text-[10px] bg-green-soft text-emerald-700 hover:bg-green hover:text-white shadow-none">Setujui</Button>
-                  <Button onClick={()=>reject(m.id)} size="sm" className="rounded-full h-6 px-2.5 text-[10px] bg-red-soft text-red hover:bg-red hover:text-white shadow-none">Tolak</Button>
+                  <Button onClick={()=>approve(m.id)} size="sm" className="h-8 rounded-lg px-3 text-xs bg-green-soft text-green-700 hover:bg-green hover:text-white shadow-none">Setujui</Button>
+                  <Button onClick={()=>reject(m.id)} size="sm" className="h-8 rounded-lg px-3 text-xs bg-red-soft text-red hover:bg-red hover:text-white shadow-none">Tolak</Button>
                 </>}
               </> : <>
-                {m.credId && <Badge>👆 Fingerprint</Badge>}
+                {m.credId && <Badge>Fingerprint</Badge>}
                 <Badge variant="success">Aktif</Badge>
               </>}
             </div>
@@ -105,7 +106,7 @@ export default function Team() {
         ))}
       </Card>
       {webauthnSupported() && (
-        <Button onClick={doEnroll} className="w-full h-12 mt-4">👆 Daftarkan fingerprint untuk akun ini</Button>
+        <Button onClick={doEnroll} className="w-full h-12 mt-4"><Fingerprint className="h-[18px] w-[18px]" strokeWidth={1.5}/>Daftarkan fingerprint untuk akun ini</Button>
       )}
     </div>
   )
