@@ -273,7 +273,7 @@ export async function register({ name, username, email, password, teamId }) {
   const { data: auth, error: signUpErr } = await supabase.auth.signUp({
     email: clean,
     password,
-    options: { data: { name: String(name || '').trim(), username: String(username).trim(), teamId: String(teamId || '').trim() } },
+    options: { emailRedirectTo: window.location.origin + '/', data: { name: String(name || '').trim(), username: String(username).trim(), teamId: String(teamId || '').trim() } },
   })
   if (signUpErr) {
     if (/already registered|already exists/i.test(signUpErr.message)) return { error: 'Email sudah terdaftar — cek inbox untuk link konfirmasi, atau masuk dengan email + kata sandi' }
@@ -330,7 +330,7 @@ export async function resendConfirmation(email) {
   if (!isSupabaseMode()) return { error: 'Kirim ulang konfirmasi hanya tersedia di mode Supabase' }
   const clean = cleanEmail(email)
   if (!isValidEmail(clean)) return { error: 'Masukkan alamat email yang valid' }
-  const { error } = await supabase.auth.resend({ type: 'signup', email: clean })
+  const { error } = await supabase.auth.resend({ type: 'signup', email: clean, options: { emailRedirectTo: window.location.origin + '/' } })
   if (error) return { error: friendlyAuthError(error.message) }
   return { ok: true }
 }
