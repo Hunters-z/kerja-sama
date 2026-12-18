@@ -1,6 +1,6 @@
 # Kerja Sama
 
-Manajemen tim lapangan: tugas kanban, proyek, dokumen, voting, diskusi tim, dan laporan. React + Vite + Tailwind + shadcn/ui. Mode default menyimpan data di browser (localStorage); Supabase opsional untuk sinkron lintas perangkat.
+Manajemen tim lapangan: tugas kanban, proyek, dokumen, voting, diskusi tim, dan laporan. React + Vite + Tailwind + shadcn/ui. Animasi memakai Motion (paket `framer-motion` yang sudah terpasang, tanpa paket tambahan): transisi halaman dan formulir cepat, angka statistik menghitung (progres tim/proyek dan hitungan tugas di dashboard, tugas, proyek, sidebar) beserta bilah progresnya, skeleton berkilau saat papan tim dimuat, dan kartu/baris tugas-proyek-dokumen muncul bergantian (stagger 45ms). Semua menghormati `prefers-reduced-motion`: angka langsung tampil final, kilau skeleton mati, dan gerak geser dimatikan. Mode default menyimpan data di browser (localStorage); Supabase opsional untuk sinkron lintas perangkat.
 
 ## Fitur
 - Login/daftar username-password + **fingerprint WebAuthn** (verifikasi kredensial sungguhan; kredensial palsu ditolak)

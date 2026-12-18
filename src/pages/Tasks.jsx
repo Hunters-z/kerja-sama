@@ -10,6 +10,8 @@ import { taskPct } from '@/lib/progress.js'
 import { showToast } from '@/lib/toast.js'
 import { fmtDate, fmtDeadline } from '@/lib/format.js'
 import { X, Plus, Pin, Trash2, CalendarDays } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { AngkaMenghitung, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 
 const COLS = ['To Do','On Progress','Review','Done']
 const statusLabel = { 'To Do':'Belum mulai','On Progress':'Dikerjakan','Review':'Ditinjau','Done':'Selesai' }
@@ -143,12 +145,12 @@ export default function Tasks() {
               <div className="flex items-center gap-2">
                 <span className={'h-1.5 w-1.5 rounded-full '+g.dot}/>
                 <span className="text-xs font-semibold text-ink">{g.label}</span>
-                <span className="font-mono text-xs text-dim">({g.items.length})</span>
+                <span className="font-mono text-xs text-dim">(<AngkaMenghitung value={g.items.length} />)</span>
               </div>
             </div>
-            <div className="divide-y divide-line">
+            <motion.div className="divide-y divide-line" variants={wadahBergantian} initial="hidden" animate="show">
               {g.items.map(t=>(
-                <div key={t.id} onClick={()=>setSelected(t)} className={rowCls}>
+                <motion.div key={t.id} variants={itemBergantian} onClick={()=>setSelected(t)} className={rowCls}>
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <span className="text-xs font-mono text-inksoft w-8 shrink-0" title="Progres tugas ini, termasuk langkahnya">{taskPct(t)}%</span>
                     <div className="min-w-0">
@@ -167,10 +169,10 @@ export default function Tasks() {
                     <span className={'hidden font-mono text-xs sm:inline ' + (t.deadline && t.deadline<=today && t.status!=='Done' ? 'font-medium text-lapangan' : 'text-inksoft')}>{t.status==='Done' ? fmtDate(t.deadline) : fmtDeadline(t.deadline)}</span>
                     <StatusPill s={t.status}/>
                   </div>
-                </div>
+                </motion.div>
               ))}
               {g.items.length===0 && <p className="px-4 py-4 text-xs text-dim">Tidak ada pekerjaan pada kelompok ini.</p>}
-            </div>
+            </motion.div>
           </div>
         ))}
       </div>}
@@ -224,12 +226,12 @@ export default function Tasks() {
               <div className="flex items-center gap-2">
                 <span className={'h-1.5 w-1.5 rounded-full '+(col==='To Do'?'bg-dim/60':col==='On Progress'?'bg-lapangan':col==='Review'?'bg-amber-600':'bg-green-700')}/>
                 <span className="text-xs font-semibold text-ink">{statusLabel[col]}</span>
-                <span className="font-mono text-xs text-dim">{filtered.filter(t=>t.status===col).length}</span>
+                <span className="font-mono text-xs text-dim"><AngkaMenghitung value={filtered.filter(t=>t.status===col).length} /></span>
               </div>
             </div>
-            <div className="space-y-2">
+            <motion.div className="space-y-2" variants={wadahBergantian} initial="hidden" animate="show">
               {filtered.filter(t=>t.status===col).map(t=>(
-                <div key={t.id} draggable onDragStart={e=>e.dataTransfer.setData('id',t.id)} onClick={()=>setSelected(t)}
+                <motion.div key={t.id} variants={itemBergantian} draggable onDragStart={e=>e.dataTransfer.setData('id',t.id)} onClick={()=>setSelected(t)}
                   className="rounded-lg border border-line bg-surface p-4 shadow-hairline hover:border-dim/50 cursor-pointer transition-colors duration-150">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="text-xs text-inksoft">{t.project||'Operasional'}</span>
@@ -246,10 +248,10 @@ export default function Tasks() {
                     <span className="font-medium text-ink">{nameOf(t.assignee)}</span>
                     <span className="font-mono text-xs text-dim">{fmtDate(t.deadline)}</span>
                   </div>
-                </div>
+                </motion.div>
               ))}
               {filtered.filter(t=>t.status===col).length===0 && <p className="px-2 py-4 text-center text-xs text-dim">Kosong</p>}
-            </div>
+            </motion.div>
           </div>
         ))}
       </div>}

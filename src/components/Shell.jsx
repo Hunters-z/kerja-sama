@@ -4,7 +4,8 @@ import { fmtDate, roleLabel } from '@/lib/format.js'
 import { teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { logout as sbLogout, isSupabaseMode } from '@/lib/supabase'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { AngkaMenghitung, BilahProgres } from '@/components/animasi.jsx'
 import {
   Home, CalendarDays, ListChecks, FileText, Users, Megaphone, Clock, Package,
   Wallet, MessagesSquare, Puzzle, Plus, Search, PanelLeft, X, Menu, Moon, Sun,
@@ -140,6 +141,7 @@ export default function Shell() {
   )
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex h-[100dvh] w-full overflow-hidden bg-canvas">
       {drawer && <div onClick={()=>setDrawer(false)} className="fixed inset-0 z-40 bg-zinc-950/30 lg:hidden" />}
       {/* Sidebar */}
@@ -188,10 +190,10 @@ export default function Shell() {
           {!collapsed && <div className="rounded-lg border border-line bg-canvas px-3 py-2">
             <div className="flex items-center justify-between text-xs mb-1.5">
               <span className="font-medium text-inksoft">Progres pekerjaan</span>
-              <span className="font-mono font-semibold text-ink">{teamPct(teamTasks)}%</span>
+              <AngkaMenghitung value={teamPct(teamTasks)} suffix="%" className="font-mono font-semibold text-ink" />
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-hairline">
-              <div className="h-full rounded-full bg-ink" style={{width:teamPct(teamTasks)+'%'}}/>
+              <BilahProgres value={teamPct(teamTasks)} />
             </div>
             <p className="mt-1.5 text-[11px] leading-snug text-dim">{PROGRES_JELAS}</p>
           </div>}
@@ -228,7 +230,7 @@ export default function Shell() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto pb-44 lg:pb-28"><div key={loc.pathname} className="animate-enter"><Outlet/></div></main>
+        <main className="flex-1 overflow-y-auto pb-44 lg:pb-28"><motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}><Outlet/></motion.div></main>
 
         {/* Quick capture: icon kecil yang melebar jadi text field */}
         <div className="fixed bottom-[4.75rem] lg:bottom-6 left-0 right-0 z-20 px-3 sm:px-6 pointer-events-none">
@@ -239,7 +241,7 @@ export default function Shell() {
                 initial={{ opacity: 0, scaleX: 0.5, x: '-25%' }}
                 animate={{ opacity: 1, scaleX: 1, x: 0 }}
                 exit={{ opacity: 0, scaleX: 0.5, x: '-25%' }}
-                transition-colors duration-150={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 onSubmit={quickAdd}
                 style={{ transformOrigin: 'left center' }}
                 className="mx-auto max-w-2xl pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface p-1.5 pl-3 shadow-float"
@@ -262,7 +264,7 @@ export default function Shell() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.6 }}
                 whileTap={{ scale: 0.9 }}
-                transition-colors duration-150={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 onClick={() => setQuickOpen(true)}
                 title="Catat tugas / pengingat"
                 className="pointer-events-auto ml-auto mr-1 flex h-12 w-12 items-center justify-center rounded-full bg-lapangan text-white dark:text-stone-950 shadow-float hover:opacity-90 transition-colors duration-150"
@@ -310,6 +312,7 @@ export default function Shell() {
         </div>
       </div>}
     </div>
+    </MotionConfig>
   )
 
   function quickAddPrefill() { nav2('/tugas?new=1') }

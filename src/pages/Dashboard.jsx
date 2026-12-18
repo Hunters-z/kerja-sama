@@ -6,6 +6,7 @@ import { loadDB, saveDB, currentUser } from '@/lib/db.js'
 import { fmtDeadline } from '@/lib/format.js'
 import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Card } from '@/components/ui/card.jsx'
+import { AngkaMenghitung, BilahProgres, PapanSkeleton, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 import { ArrowRight, BellRing, Vote, FolderKanban, FileText, FilePlus, Pin, Users, PlusCircle, Clock } from 'lucide-react'
 
 // Signature: cap status gaya stempel karet — mono kecil berbingkai tipis, hanya untuk status.
@@ -115,7 +116,7 @@ export default function Dashboard() {
     setSeeding(false)
   }
 
-  if (loading) return <div className="p-8 text-sm text-dim">Memuat papan tim…</div>
+  if (loading) return <PapanSkeleton />
 
   const saveNote = e => {
     e.preventDefault()
@@ -197,7 +198,7 @@ export default function Dashboard() {
           <p className="font-mono text-xs text-dim mb-1">{dateStr}</p>
           <h1 className="text-2xl font-semibold text-ink">Fokus hari ini</h1>
           <p className="mt-1 text-sm text-inksoft">
-            {team?.name || 'Ruang kerja'} · {due.length} tenggat hari ini atau lewat
+            {team?.name || 'Ruang kerja'} · <AngkaMenghitung value={due.length} /> tenggat hari ini atau lewat
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -244,17 +245,17 @@ export default function Dashboard() {
             <div className="border-t border-line p-5 lg:border-t-0">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-medium text-dim">Progres tim</span>
-                <span className="font-mono text-3xl font-medium text-ink">{overall}%</span>
+                <AngkaMenghitung value={overall} suffix="%" className="font-mono text-3xl font-medium text-ink" />
               </div>
               <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-hairline">
-                <div className="h-full rounded-full bg-ink" style={{ width: overall + '%' }} />
+                <BilahProgres value={overall} />
               </div>
-              <p className="mt-2 text-xs leading-snug text-dim">{PROGRES_JELAS}. {done} dari {tasks.length} tugas tuntas.</p>
+              <p className="mt-2 text-xs leading-snug text-dim">{PROGRES_JELAS}. <AngkaMenghitung value={done} /> dari <AngkaMenghitung value={tasks.length} /> tugas tuntas.</p>
               <dl className="mt-4 space-y-2 text-[13px]">
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Jatuh tempo & hari ini</dt><dd className="font-mono font-medium text-lapangan">{due.length}</dd></div>
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Tenggat 7 hari ke depan</dt><dd className="font-mono text-ink">{upcoming.length}</dd></div>
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Disematkan</dt><dd className="font-mono text-ink">{pinned.length}</dd></div>
-                <div className="flex items-center justify-between"><dt className="text-inksoft">Sedang berjalan</dt><dd className="font-mono text-ink">{tasks.filter(x => x.status === 'On Progress' || x.status === 'Review').length}</dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Jatuh tempo & hari ini</dt><dd className="font-mono font-medium text-lapangan"><AngkaMenghitung value={due.length} /></dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Tenggat 7 hari ke depan</dt><dd className="font-mono text-ink"><AngkaMenghitung value={upcoming.length} /></dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Disematkan</dt><dd className="font-mono text-ink"><AngkaMenghitung value={pinned.length} /></dd></div>
+                <div className="flex items-center justify-between"><dt className="text-inksoft">Sedang berjalan</dt><dd className="font-mono text-ink"><AngkaMenghitung value={tasks.filter(x => x.status === 'On Progress' || x.status === 'Review').length} /></dd></div>
               </dl>
               <button onClick={() => navigate('/tugas')} className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-ink hover:underline">
                 Tinjau semua tugas<ArrowRight className="h-4 w-4" strokeWidth={1.5} />
@@ -274,9 +275,9 @@ export default function Dashboard() {
               </div>
               <button onClick={() => navigate('/tugas?new=1')} className="text-xs font-medium text-inksoft hover:text-ink">Tambah pengingat</button>
             </div>
-            <div className="divide-y divide-line">
+            <motion.div className="divide-y divide-line" variants={wadahBergantian} initial="hidden" animate="show">
             {activeReminderList.map(t => (
-              <div key={t.id} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-canvas transition-colors duration-150 cursor-default">
+              <motion.div key={t.id} variants={itemBergantian} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-canvas transition-colors duration-150 cursor-default">
                 <div className="flex items-start gap-3 min-w-0">
                   <div className={'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ' + (t.pinned ? 'bg-ink border-ink text-surface' : 'border-line')}>
                     {t.pinned && <Pin className="h-2.5 w-2.5" strokeWidth={2} />}
@@ -303,10 +304,10 @@ export default function Dashboard() {
                   </>}
                   <StatusPill s={t.status} />
                 </div>
-              </div>
+              </motion.div>
             ))}
             {activeReminderList.length === 0 && <p className="p-8 text-center text-xs text-dim">Tidak ada pengingat lain. Semua sudah selesai.</p>}
-          </div>
+          </motion.div>
           </Card>
         </div>
 
@@ -316,9 +317,9 @@ export default function Dashboard() {
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-xs font-semibold text-inksoft">Catatan dan dokumen</h2>
             </div>
-            <div className="space-y-2">
+            <motion.div className="space-y-2" variants={wadahBergantian} initial="hidden" animate="show">
               {docs.slice(0, 4).map(d => (
-                <div key={d.id} className="flex w-full items-center justify-between rounded-lg border border-line bg-canvas p-3 text-left hover:border-dim/50 transition-colors duration-150 cursor-default">
+                <motion.div key={d.id} variants={itemBergantian} className="flex w-full items-center justify-between rounded-lg border border-line bg-canvas p-3 text-left hover:border-dim/50 transition-colors duration-150 cursor-default">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-inksoft">
                       <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -329,10 +330,10 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 text-dim shrink-0" strokeWidth={1.5} />
-                </div>
+                </motion.div>
               ))}
               {docs.length === 0 && <p className="py-3 text-center text-xs text-dim">Belum ada dokumen.</p>}
-            </div>
+            </motion.div>
 
             {/* Quick note: icon toggles to text field */}
             <div className="mt-3 border-t border-line pt-3">
@@ -343,7 +344,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0, y: 8, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                    transition-colors duration-150={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                     onSubmit={saveNote}
                     className="space-y-2"
                   >
@@ -367,7 +368,7 @@ export default function Dashboard() {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.9 }}
                     whileTap={{ scale: 0.92 }}
-                    transition-colors duration-150={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
                     onClick={() => setNoteOpen(true)}
                     title="Tambah catatan"
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs font-medium text-dim hover:border-dim/60 hover:text-ink transition-colors duration-150"

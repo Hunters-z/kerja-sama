@@ -3,6 +3,8 @@ import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtDate } from '@/lib/format.js'
 import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Plus, CalendarDays, ListChecks } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { AngkaMenghitung, BilahProgres, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 
 export default function Projects() {
   const [db, setDb] = useState(loadDB())
@@ -50,20 +52,20 @@ export default function Projects() {
           <div>
             <span className="text-[13px] font-semibold text-inksoft">Seluruh ruang kerja</span>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="font-mono text-2xl sm:text-3xl font-semibold text-ink">{overall}%</span>
-              <span className="text-[13px] text-inksoft">{tasks.filter(t=>t.status==='Done').length} dari {tasks.length} pekerjaan tuntas</span>
+              <AngkaMenghitung value={overall} suffix="%" className="font-mono text-2xl sm:text-3xl font-semibold text-ink" />
+              <span className="text-[13px] text-inksoft"><AngkaMenghitung value={tasks.filter(t=>t.status==='Done').length} /> dari <AngkaMenghitung value={tasks.length} /> pekerjaan tuntas</span>
             </div>
           </div>
           <p className="max-w-xs text-xs leading-snug text-dim">{PROGRES_JELAS}, bukan hanya tugas yang sudah tuntas.</p>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-hairline">
-          <div className="h-full rounded-full bg-ink" style={{width:overall+'%'}}/>
+          <BilahProgres value={overall} />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <motion.div className="grid grid-cols-1 md:grid-cols-2 gap-4" variants={wadahBergantian} initial="hidden" animate="show">
         {list.map(p=>(
-          <div key={p.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline">
+          <motion.div key={p.id} variants={itemBergantian} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline">
             <div>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div>
@@ -73,13 +75,13 @@ export default function Projects() {
                   </div>
                   <p className="mt-0.5 text-xs text-inksoft">{p.description}</p>
                 </div>
-                <span className="font-mono text-base font-semibold text-ink shrink-0">{p.percent}%</span>
+                <AngkaMenghitung value={p.percent} suffix="%" className="font-mono text-base font-semibold text-ink shrink-0" />
               </div>
               <div className="mt-3 mb-2 h-1.5 w-full overflow-hidden rounded-full bg-hairline">
-                <div className={'h-full rounded-full '+(p.percent===100 && p.total>0?'bg-green-700':'bg-ink')} style={{width:p.percent+'%'}}/>
+                <BilahProgres value={p.percent} className={p.percent===100 && p.total>0?'bg-green-700':'bg-ink'} />
               </div>
               <div className="flex items-center justify-between text-xs text-inksoft mb-4">
-                <span><span className="font-mono">{p.completed}/{p.total}</span> tuntas · persen termasuk langkah tugas</span>
+                <span><span className="font-mono"><AngkaMenghitung value={p.completed} />/<AngkaMenghitung value={p.total} /></span> tuntas · persen termasuk langkah tugas</span>
                 {p.deadline ? <span className="flex items-center gap-1 font-mono text-xs text-dim"><CalendarDays className="h-3.5 w-3.5" strokeWidth={1.5}/>{fmtDate(p.deadline)}</span> : <span/>}
               </div>
               <div className="border-t border-line pt-3">
@@ -98,11 +100,11 @@ export default function Projects() {
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         ))}
         {list.length===0 && <div className="md:col-span-2 rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
           <ListChecks className="h-6 w-6 mx-auto mb-2" strokeWidth={1.5}/>Belum ada proyek. Buat proyek pertama untuk melacak progres tim.</div>}
-      </div>
+      </motion.div>
 
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
         <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
