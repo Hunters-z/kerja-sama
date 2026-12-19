@@ -5,6 +5,7 @@ import { roleLabel } from '@/lib/format.js'
 import { isSupabaseMode } from '@/lib/supabase'
 import { Card } from '@/components/ui/card.jsx'
 import { ArrowRight, Fingerprint, Moon, Puzzle, Sun } from 'lucide-react'
+import { initialDark, applyTheme } from '@/lib/theme.js'
 
 // Pengaturan sederhana: profil yang sudah ada, tema yang sama dengan tombol
 // di sidebar (zk_dark), dan jalan ke modul tim serta fingerprint. Tidak ada
@@ -13,13 +14,11 @@ export default function Settings() {
   const user = currentUser()
   const db = loadDB()
   const team = db.teams.find(t => t.id === user.teamId)
-  const [dark, setDark] = useState(() => localStorage.getItem('zk_dark') === '1')
+  const [dark, setDark] = useState(initialDark)
 
   const setTema = gelap => {
     setDark(gelap)
-    localStorage.setItem('zk_dark', gelap ? '1' : '0')
-    document.documentElement.classList.toggle('dark', gelap)
-    window.dispatchEvent(new Event('zk-dark-changed'))
+    applyTheme(gelap)
   }
 
   const baris = [

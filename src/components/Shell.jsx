@@ -6,6 +6,7 @@ import { logout as sbLogout, isSupabaseMode } from '@/lib/supabase'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { AngkaMenghitung, BilahProgres } from '@/components/animasi.jsx'
+import { initialDark, applyTheme } from '@/lib/theme.js'
 import {
   Home, CalendarDays, ListChecks, FileText, Users, Megaphone, Clock, Package,
   Wallet, MessagesSquare, Puzzle, Plus, Search, PanelLeft, X, Menu, Moon, Sun,
@@ -50,7 +51,7 @@ export default function Shell() {
   const loc = useLocation()
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('zk_sidebar_collapsed') === '1')
   const [drawer, setDrawer] = useState(false)
-  const [dark, setDark] = useState(() => localStorage.getItem('zk_dark') === '1')
+  const [dark, setDark] = useState(initialDark)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQ, setSearchQ] = useState('')
   const [quick, setQuick] = useState('')
@@ -60,10 +61,7 @@ export default function Shell() {
   const [, force] = useState(0)
   const [toast, setToast] = useState('')
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
-    localStorage.setItem('zk_dark', dark ? '1' : '0')
-  }, [dark])
+  useEffect(() => { applyTheme(dark) }, [dark])
   useEffect(() => { setDrawer(false); window.scrollTo(0,0) }, [loc.pathname])
   useEffect(() => {
     const onKey = e => {
@@ -77,7 +75,7 @@ export default function Shell() {
   useEffect(() => {
     let t
     const onToast = e => { setToast(e.detail); clearTimeout(t); t = setTimeout(()=>setToast(''), 4500) }
-    const onDark = () => setDark(localStorage.getItem('zk_dark') === '1')
+    const onDark = () => setDark(document.documentElement.classList.contains('dark'))
     const onFeat = () => force(v=>v+1)
     window.addEventListener('zk-toast', onToast)
     window.addEventListener('zk-dark-changed', onDark)
@@ -213,7 +211,7 @@ export default function Shell() {
 
       {/* Main */}
       <div className="flex flex-1 flex-col min-w-0 bg-canvas">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface/85 backdrop-blur px-4">
           <div className="flex items-center gap-2 min-w-0">
             <button onClick={()=>setDrawer(true)} className="grid lg:hidden h-8 w-8 place-items-center rounded-lg border border-line text-inksoft">
               <Menu className="h-4 w-4" strokeWidth={1.5}/></button>
@@ -278,8 +276,11 @@ export default function Shell() {
         {/* Mobile bottom nav */}
         <nav className="fixed bottom-0 inset-x-0 z-30 flex lg:hidden h-14 items-center justify-around border-t border-line bg-surface">
           {nav.filter(n=>bottomPaths.includes(n.to)).map(it=>(
-            <NavLink key={it.to} to={it.to} end={it.to==='/'} className={({isActive})=>'flex flex-col items-center gap-0.5 text-xs '+(isActive?'text-ink font-semibold':'text-dim')}>
-              <it.icon className="h-4 w-4" strokeWidth={1.5}/>{it.name.split(' ')[0]}
+            <NavLink key={it.to} to={it.to} end={it.to==='/'} className={({isActive})=>'relative flex flex-col items-center gap-0.5 px-3 py-1 text-xs '+(isActive?'text-ink font-semibold':'text-dim')}>
+              {({isActive}) => <>
+                {isActive && <span className="absolute -top-[9px] h-[3px] w-8 rounded-full bg-lapangan" />}
+                <it.icon className="h-4 w-4" strokeWidth={1.5}/>{it.name.split(' ')[0]}
+              </>}
             </NavLink>
           ))}
         </nav>

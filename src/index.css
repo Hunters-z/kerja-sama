@@ -103,3 +103,15 @@
   background:linear-gradient(90deg, transparent, hsl(var(--zk-surface) / 0.85), transparent);
   animation:skeleton-berkilau 1.4s ease-in-out infinite; }
 @keyframes skeleton-berkilau{ to{ transform:translateX(100%); } }
+
+/* Awwwards pass semua halaman: kertas bergaris tipis ala buku catatan
+   lapangan, judul halaman satu suara display, fokus keyboard terlihat. */
+.kertas-grid{
+  background-image:
+    linear-gradient(hsl(var(--zk-line) / .45) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--zk-line) / .45) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+main h1{ letter-spacing:-.02em; }
+::selection{ background:rgb(var(--zk-accent) / .28); }
+:focus-visible{ outline:2px solid rgb(var(--zk-accent)); outline-offset:2px; }

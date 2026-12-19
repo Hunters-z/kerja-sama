@@ -157,7 +157,7 @@ export default function AttendanceMod() {
             <div className="flex items-center gap-2 my-3"><span className="h-px flex-1 bg-line"/><span className="text-xs text-inksoft">atau kata sandi</span><span className="h-px flex-1 bg-line"/></div>
             <input type="password" value={pw} onChange={e=>setPw(e.target.value)}
               onKeyDown={e=>{ if(e.key==='Enter') verifyPassword() }}
-              placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-lg border border-line bg-white text-sm outline-none" />
+              placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-lg border border-line bg-surface text-ink text-sm outline-none" />
             <Button onClick={verifyPassword} disabled={busy} variant="outline" className="w-full h-11 mt-2 text-sm">Verifikasi dengan kata sandi</Button>
             {err && <p className="text-xs text-red mt-2">{err}</p>}
             <button onClick={()=>{ setVerifying(false); setErr(''); setPw('') }} className="w-full mt-2 text-xs text-inksoft hover:text-ink font-semibold py-1">Batal</button>

@@ -52,7 +52,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-canvas">
+    <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-canvas kertas-grid">
       <div className="w-full max-w-sm">
         <div className="font-disp font-semibold text-xl mb-4 text-ink">Kerja <span className="text-dim">Sama</span></div>
         {view === 'checking' && (
@@ -70,7 +70,7 @@ export default function ResetPassword() {
         )}
         {view === 'success' && (
           <div className="space-y-3">
-            <div className="text-[13px] font-medium text-green-700 bg-green-50 border border-green/30 p-3 rounded-lg">Kata sandi berhasil diubah. Masuk dengan kata sandi baru.</div>
+            <div className="text-[13px] font-medium text-green bg-green-soft border border-green/30 p-3 rounded-lg">Kata sandi berhasil diubah. Masuk dengan kata sandi baru.</div>
             <Button className="w-full h-12" onClick={() => nav('/login')}>Ke halaman masuk</Button>
           </div>
         )}
