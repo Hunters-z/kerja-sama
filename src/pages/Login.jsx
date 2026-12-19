@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loadDB, saveDB, login as dbLogin, register as dbRegister } from '@/lib/db.js'
-import { setCurrentUser, login as sbLogin, register as sbRegister, isSupabaseMode, saveCredId, getCurrentUser, requestPasswordReset, resendConfirmation } from '@/lib/supabase'
+import { setCurrentUser, login as sbLogin, register as sbRegister, isSupabaseMode, enrollFingerprint, fingerprintLogin, requestPasswordReset, resendConfirmation } from '@/lib/supabase'
 import { webauthnSupported, enroll, verify } from '@/lib/webauthn.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -119,21 +119,11 @@ export default function Login() {
     setFpMsg(''); setErr(''); setInfo('')
     try {
       if (isSupabaseMode()) {
-        // Tanpa sesi Auth, RLS memblokir pencarian users lewat cred_id — jadi
-        // cocokkan fingerprint dengan cermin lokal, lalu pulihkan sesi Auth
-        // yang tersimpan (bila masih berlaku). Fingerprint di sini membuka
-        // kunci sesi yang sudah ada, bukan membuat sesi baru.
-        const db = loadDB()
-        const ids = db.users.filter(x=>x.credId).map(x=>x.credId)
-        if (!ids.length) return setErr('Belum ada fingerprint terdaftar di perangkat ini')
-        const presented = await verify(ids)
-        if (!presented) return setErr('Fingerprint tidak dikenali di perangkat ini')
-        const local = db.users.find(x=>x.credId === presented)
-        if (!local) return setErr('Fingerprint tidak dikenali di perangkat ini')
-        if (local.status !== 'active') return setErr('Akun masih menunggu persetujuan admin')
-        const authUser = await getCurrentUser()
-        if (!authUser || authUser.id !== local.id) return setErr('Sesi sudah berakhir — masuk dengan kata sandi')
-        await setCurrentUser(authUser)
+        // Brankas sesi terenkripsi kunci sidik jari (PRF): bekerja juga
+        // sesudah logout, karena logout tidak mencabut refresh token di
+        // brankas. Lihat fpVault.js + fingerprintLogin() di supabase.js.
+        const r = await fingerprintLogin()
+        if (r.error) return setErr(r.error)
         return go()
       }
       const db = loadDB()
@@ -157,9 +147,16 @@ export default function Login() {
       const db = loadDB()
       const u = db.users.find(x=>x.id===db.session)
       if (!u) return setErr('Masuk dulu dengan password, lalu daftarkan fingerprint dari halaman Tim')
-      const credId = await enroll(u)
+      if (isSupabaseMode()) {
+        const r = await enrollFingerprint(u)
+        u.credId = r.credId; saveDB(db)
+        setFpMsg(r.vault
+          ? 'Fingerprint terdaftar. Sekarang bisa masuk dengan sidik jari juga sesudah keluar.'
+          : 'Fingerprint terdaftar untuk verifikasi absen, tapi perangkat ini tidak mendukung kunci sidik jari (PRF) — masuk sesudah keluar tetap memakai kata sandi.')
+        return
+      }
+      const { credId } = await enroll(u)
       u.credId = credId; saveDB(db)
-      await saveCredId(u.id, credId)
       setFpMsg('Fingerprint terdaftar. Gunakan untuk masuk berikutnya.')
     } catch(e) { setFpMsg(e.name==='NotAllowedError' ? 'Pendaftaran dibatalkan' : 'Gagal: '+(e.message||e.name)) }
   }

@@ -2,7 +2,7 @@ import { NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-route
 import { currentUser, logout, loadDB, saveDB, logAct } from '@/lib/db.js'
 import { fmtDate, roleLabel } from '@/lib/format.js'
 import { teamPct, PROGRES_JELAS } from '@/lib/progress.js'
-import { logout as sbLogout, isSupabaseMode } from '@/lib/supabase'
+import { logout as sbLogout, isSupabaseMode, fingerprintLockNeeded, lockFingerprintVault, disableFingerprintVault } from '@/lib/supabase'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { AngkaMenghitung, BilahProgres } from '@/components/animasi.jsx'
@@ -198,7 +198,20 @@ export default function Shell() {
           <div className="flex items-center justify-between gap-1">
             {!collapsed && <span className="flex items-center gap-2 text-xs text-inksoft"><span className="h-1.5 w-1.5 rounded-full bg-green-700"/>{isSupabaseMode() ? 'Tersimpan di Supabase' : 'Tersimpan di perangkat ini'}</span>}
             <div className={'flex items-center gap-1 ' + (collapsed?'w-full justify-center':'')}>
-              <button onClick={async ()=>{ if (isSupabaseMode()) { try { await sbLogout() } catch {} } logout(); nav2('/login') }} title="Keluar" className="rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink">
+              <button onClick={async ()=>{
+                if (isSupabaseMode()) {
+                  // Sesudah halaman dimuat ulang kunci brankas sidik jari
+                  // tidak di memori: minta sidik jari sekali untuk mengunci
+                  // sesi terbaru sebelum keluar. Dibatalkan = login sidik
+                  // jari dimatikan (brankas dihapus), keluar tetap jalan.
+                  if (fingerprintLockNeeded()) {
+                    const locked = await lockFingerprintVault().catch(() => false)
+                    if (!locked) disableFingerprintVault()
+                  }
+                  try { await sbLogout() } catch {}
+                }
+                logout(); nav2('/login')
+              }} title="Keluar" className="rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink">
                 <svg className="h-4 w-4" strokeWidth={1.5} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
               </button>
               <button onClick={()=>setDark(v=>!v)} title="Tema" className="grid place-items-center rounded-lg p-1.5 text-inksoft hover:bg-subtle hover:text-ink">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
-import { saveCredId, supabase, isSupabaseMode } from '@/lib/supabase'
+import { enrollFingerprint, supabase, isSupabaseMode } from '@/lib/supabase'
 import { webauthnSupported, enroll } from '@/lib/webauthn.js'
 import { roleLabel } from '@/lib/format.js'
 import { Button } from '@/components/ui/button.jsx'
@@ -64,12 +64,21 @@ export default function Team() {
   }
   const doEnroll = async () => {
     try {
-      const credId = await enroll(user)
-      refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId}:u)})
-      await saveCredId(user.id, credId)
-      setMsg('Fingerprint terdaftar. Gunakan untuk masuk cepat.')
+      if (sbMode) {
+        // Sekalian buat brankas sesi terenkripsi kunci sidik jari (PRF)
+        // agar login fingerprint tetap bisa sesudah keluar/logout.
+        const r = await enrollFingerprint(user)
+        refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId:r.credId}:u)})
+        setMsg(r.vault
+          ? 'Fingerprint terdaftar. Sekarang bisa masuk dengan sidik jari juga sesudah keluar.'
+          : 'Fingerprint terdaftar untuk verifikasi absen, tapi perangkat ini tidak mendukung kunci sidik jari (PRF) — masuk sesudah keluar tetap memakai kata sandi.')
+      } else {
+        const { credId } = await enroll(user)
+        refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId}:u)})
+        setMsg('Fingerprint terdaftar. Gunakan untuk masuk cepat.')
+      }
     } catch(e) { setMsg(e.name==='NotAllowedError' ? 'Pendaftaran dibatalkan' : 'Gagal: '+(e.message||e.name)) }
-    setTimeout(()=>setMsg(''),4000)
+    setTimeout(()=>setMsg(''),6000)
   }
   // C2-F3 (KS-1): tombol Regenerate ID DIHAPUS — dulu hanya menulis ulang
   // teams[].id tanpa memperbarui users[].teamId (dan channel/tugas/dokumen
@@ -106,7 +115,7 @@ export default function Team() {
         ))}
       </Card>
       {webauthnSupported() && (
-        <Button onClick={doEnroll} variant="outline" className="mt-4 h-10"><Fingerprint className="h-[18px] w-[18px]" strokeWidth={1.5}/>Daftarkan fingerprint untuk akun ini</Button>
+        <Button onClick={doEnroll} variant="outline" className="mt-4 h-10"><Fingerprint className="h-[18px] w-[18px]" strokeWidth={1.5}/>{user.credId ? 'Daftarkan ulang fingerprint untuk akun ini' : 'Daftarkan fingerprint untuk akun ini'}</Button>
       )}
     </div>
   )

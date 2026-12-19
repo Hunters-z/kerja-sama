@@ -2,6 +2,8 @@ import { createClient } from '@supabase/supabase-js'
 import { loadDB, saveDB } from './db.js'
 import { hashPassword, checkPassword, isHashedPassword } from './crypto.js'
 import { friendlyAuthError, retryAfterSeconds } from './authErrors.js'
+import { enroll as webauthnEnroll, verifyPrf } from './webauthn.js'
+import { readVault, clearVault, createVault, openVault, resealVault, hasVaultKey, b64urlToBytes } from './fpVault.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co'
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder'
@@ -171,6 +173,13 @@ if (isSupabaseMode()) {
       try { localStorage.removeItem(SESSION_KEY) } catch {}
       clearLocalSession()
     }
+    // Refresh token berotasi: segel ulang brankas fingerprint dengan token
+    // terbaru selama kuncinya masih di memori (sesudah daftar/login
+    // fingerprint). Hanya crypto + localStorage di sini, tanpa panggilan
+    // Supabase (menghindari deadlock callback auth).
+    if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.user && session.refresh_token) {
+      resealVault(session.user.id, session.refresh_token, session.user.email).catch(() => {})
+    }
   })
 }
 
@@ -238,6 +247,11 @@ export async function login(identifier, password) {
     try { await supabase.auth.signOut() } catch {}
     return { error: 'Akun sudah terkonfirmasi, tapi masih menunggu persetujuan admin tim — belum bisa masuk sebelum disetujui.', code: 'pending_approval' }
   }
+  // Brankas fingerprint milik akun lain di perangkat bersama tidak boleh
+  // tertinggal: hapus agar akun itu tidak bisa masuk lagi lewat sidik jari
+  // sesudah perangkat dipakai orang lain.
+  const vault = readVault()
+  if (vault && vault.uid !== data.id) clearVault()
   await setCurrentUser(data)
   return { user: data }
 }
@@ -352,14 +366,55 @@ export async function updatePassword(newPassword) {
 }
 
 export async function logout() {
-  // Mode Supabase: cabut juga sesi Auth — tanpa ini, sesi Auth tersimpan di
-  // browser dan getSession() akan memulihkannya walau sesi lokal sudah dihapus.
+  // Mode Supabase: hapus sesi Auth dari browser — tanpa ini getSession()
+  // akan memulihkannya walau sesi lokal sudah dihapus.
+  // Bila ada brankas fingerprint untuk akun ini, signOut scope 'local':
+  // sesi browser dihapus TAPI refresh token di brankas tidak dicabut,
+  // sehingga login sidik jari sesudah logout bisa menukarnya jadi sesi
+  // baru. Tanpa brankas, signOut biasa (mencabut token di server).
   if (isSupabaseMode()) {
-    try { await supabase.auth.signOut() } catch {}
+    const vault = readVault()
+    const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: {} }))
+    if (vault && session?.user?.id === vault.uid && session.refresh_token) {
+      // Segel token paling baru sebelum keluar (rotasi terakhir ikut).
+      await resealVault(vault.uid, session.refresh_token, session.user.email).catch(() => false)
+      try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+    } else {
+      if (vault && session?.user && session.user.id !== vault.uid) clearVault()
+      try { await supabase.auth.signOut() } catch {}
+    }
   }
   localStorage.removeItem(SESSION_KEY)
   clearLocalSession()
 }
+
+// Logout sesudah halaman dimuat ulang: kunci brankas tidak lagi di memori,
+// jadi token terbaru tidak bisa disegel ulang tanpa sidik jari. Shell
+// memeriksa ini sebelum logout dan meminta sidik jari sekali untuk
+// mengunci sesi; bila dibatalkan, brankas dihapus (login fingerprint
+// dimatikan sampai didaftarkan ulang) agar tidak tertinggal token basi.
+export function fingerprintLockNeeded() {
+  if (!isSupabaseMode()) return false
+  const vault = readVault()
+  return !!vault && !hasVaultKey(vault.uid)
+}
+
+export async function lockFingerprintVault() {
+  const vault = readVault()
+  if (!vault) return false
+  const salt = b64urlToBytes(vault.salt)
+  const presented = await verifyPrf([vault.credId], salt)
+  if (!presented || presented.credId !== vault.credId || !presented.prf) return false
+  const payload = await openVault(presented.prf)
+  if (!payload) return false
+  const { data: { session } } = await supabase.auth.getSession()
+  if (session?.user?.id === vault.uid && session.refresh_token) {
+    await resealVault(vault.uid, session.refresh_token, session.user.email)
+  }
+  return true
+}
+
+export function disableFingerprintVault() { clearVault() }
 
 // Verifikasi ulang kata sandi lewat Supabase Auth (dipakai verifikasi absen):
 // tidak ada hash kata sandi tersimpan untuk akun Auth, jadi identitas dinilai
@@ -395,6 +450,65 @@ export async function checkSupabasePassword(password) {
 export async function saveCredId(userId, credId) {
   if (!isSupabaseMode()) return
   await supabase.rpc('set_own_cred_id', { p_cred_id: credId })
+}
+
+// Daftarkan fingerprint + buat brankas sesi terenkripsi (mode Supabase).
+// Kredensial lama (sebelum perbaikan ini) tidak punya brankas, jadi pemilik
+// lama cukup mendaftarkan ulang SEKALI sesudah masuk kata sandi.
+// Mengembalikan { credId, vault } — vault false bila perangkat/browser
+// tidak mendukung PRF: fingerprint tetap terdaftar untuk verifikasi absen,
+// tapi login sidik jari sesudah logout tidak tersedia di perangkat itu.
+export async function enrollFingerprint(user) {
+  const salt = crypto.getRandomValues(new Uint8Array(32))
+  const { credId, prf } = await webauthnEnroll(user, salt)
+  await saveCredId(user.id, credId)
+  if (!prf) { clearVault(); return { credId, vault: false } }
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.refresh_token || session.user.id !== user.id) {
+    clearVault()
+    return { credId, vault: false }
+  }
+  await createVault({
+    uid: user.id, credId, saltBytes: salt, prfBytes: prf,
+    refreshToken: session.refresh_token, email: session.user.email,
+  })
+  return { credId, vault: true }
+}
+
+// Login sidik jari mode Supabase: verifikasi fingerprint -> buka brankas
+// sesi terenkripsi -> tukar refresh token jadi sesi Auth baru. Bekerja
+// sesudah logout karena logout tidak lagi mencabut token di brankas.
+// Mengembalikan { user } atau { error }.
+export async function fingerprintLogin() {
+  const vault = readVault()
+  if (!vault) {
+    return { error: 'Fingerprint belum terhubung ke sesi di perangkat ini — masuk dengan kata sandi, lalu daftarkan ulang fingerprint sekali di halaman Tim' }
+  }
+  const salt = b64urlToBytes(vault.salt)
+  const presented = await verifyPrf([vault.credId], salt)
+  if (!presented || presented.credId !== vault.credId) return { error: 'Fingerprint tidak dikenali di perangkat ini' }
+  if (!presented.prf) return { error: 'Perangkat ini tidak mendukung kunci sidik jari (PRF) — masuk dengan kata sandi' }
+  const payload = await openVault(presented.prf)
+  if (!payload) return { error: 'Brankas sesi tidak bisa dibuka dengan sidik jari ini — masuk dengan kata sandi, lalu daftarkan ulang fingerprint' }
+  const { data, error } = await supabase.auth.refreshSession({ refresh_token: payload.refreshToken })
+  if (error || !data?.session?.user || data.session.user.id !== vault.uid) {
+    // Token dicabut/kedaluwarsa (mis. kata sandi diganti, keluar dari
+    // perangkat lain dengan scope global): brankas tidak berguna lagi.
+    clearVault()
+    try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+    return { error: 'Sesi sidik jari sudah tidak berlaku — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim' }
+  }
+  // Token berotasi sesudah dipakai: segel ulang token terbaru.
+  await resealVault(vault.uid, data.session.refresh_token, data.session.user.email).catch(() => false)
+  const { data: rows, error: rowErr } = await supabase.from('users').select('*').eq('id', vault.uid).limit(1)
+  const row = (rows || [])[0]
+  if (rowErr || !row) return { error: 'Akun tidak ditemukan — masuk dengan kata sandi' }
+  if (row.status !== 'active') {
+    try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+    return { error: 'Akun masih menunggu persetujuan admin' }
+  }
+  await setCurrentUser(row)
+  return { user: row }
 }
 
 // ---- Attendance online (tabel attendance) ----
