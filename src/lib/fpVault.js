@@ -9,8 +9,12 @@
 // WebAuthn PRF — nilai yang hanya dihasilkan authenticator sesudah sidik
 // jari diverifikasi, dan TIDAK PERNAH disimpan. Tanpa sidik jari pemilik,
 // ciphertext di localStorage tidak bisa dibuka (bukan sekadar gerbang UI).
-// Logout memakai signOut scope 'local' (sesi browser dihapus, refresh
-// token di brankas tetap berlaku), lalu login fingerprint mendekripsi
+// Logout dengan brankas TIDAK memanggil signOut sama sekali — signOut
+// scope 'local' pun tetap mencabut refresh token sesi ini di server (bug
+// "Sesi sidik jari sudah tidak berlaku" sesudah daftar ulang + logout).
+// Sesi hanya dihapus dari penyimpanan browser (removeSupabaseSessionLocally
+// di supabase.js), token di brankas tetap berlaku, lalu login fingerprint
+// mendekripsi
 // token dan menukarnya jadi sesi baru lewat refreshSession. Refresh token
 // berotasi tiap dipakai: sesudah login fingerprint / token diperbarui,
 // brankas disegel ulang dengan token terbaru memakai kunci yang masih
@@ -54,6 +58,10 @@ export function clearVault() {
 }
 
 export const hasVaultKey = uid => keyCache.has(uid)
+
+// Lupakan kunci di memori (saat logout): login fingerprint berikutnya
+// menurunkan kunci lagi dari sidik jari. Brankasnya sendiri tetap ada.
+export function forgetVaultKey(uid) { keyCache.delete(uid) }
 
 // Turunkan kunci AES-GCM dari keluaran PRF + garam brankas.
 export async function deriveVaultKey(prfBytes, saltBytes) {

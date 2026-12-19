@@ -3,7 +3,7 @@ import { loadDB, saveDB } from './db.js'
 import { hashPassword, checkPassword, isHashedPassword } from './crypto.js'
 import { friendlyAuthError, retryAfterSeconds } from './authErrors.js'
 import { enroll as webauthnEnroll, verifyPrf } from './webauthn.js'
-import { readVault, clearVault, createVault, openVault, resealVault, hasVaultKey, b64urlToBytes } from './fpVault.js'
+import { readVault, clearVault, createVault, openVault, resealVault, hasVaultKey, forgetVaultKey, b64urlToBytes } from './fpVault.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co'
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder'
@@ -365,20 +365,43 @@ export async function updatePassword(newPassword) {
   return { ok: true }
 }
 
+// Hapus sesi Supabase dari penyimpanan browser TANPA memanggil signOut.
+// PENTING: signOut({ scope: 'local' }) BUKAN "hanya lokal" — auth-js tetap
+// mengirim permintaan ke server yang MENCABUT refresh token sesi ini
+// (lihat _signOut di @supabase/auth-js: scope local menghapus sesi lokal
+// lalu best-effort revoke refresh token). Token di brankas fingerprint
+// adalah token sesi yang sama, jadi signOut local membunuhnya dan login
+// sidik jari sesudah logout selalu gagal "Sesi sidik jari sudah tidak
+// berlaku". Menghapus kunci sb-*-auth-token dari localStorage membuat
+// getSession() kosong dan ticker auto-refresh tidak menemukan sesi untuk
+// diperbarui, sementara refresh token di brankas tetap sah di server.
+function removeSupabaseSessionLocally() {
+  try {
+    const keys = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && /^sb-.*-auth-token($|-)/.test(k)) keys.push(k)
+    }
+    keys.forEach(k => localStorage.removeItem(k))
+  } catch {}
+}
+
 export async function logout() {
   // Mode Supabase: hapus sesi Auth dari browser — tanpa ini getSession()
   // akan memulihkannya walau sesi lokal sudah dihapus.
-  // Bila ada brankas fingerprint untuk akun ini, signOut scope 'local':
-  // sesi browser dihapus TAPI refresh token di brankas tidak dicabut,
-  // sehingga login sidik jari sesudah logout bisa menukarnya jadi sesi
-  // baru. Tanpa brankas, signOut biasa (mencabut token di server).
+  // Bila ada brankas fingerprint untuk akun ini, JANGAN signOut (scope
+  // apa pun mencabut refresh token di server): cukup hapus sesi dari
+  // penyimpanan browser agar token di brankas tetap bisa ditukar jadi
+  // sesi baru saat login sidik jari. Tanpa brankas, signOut biasa
+  // (mencabut token di server).
   if (isSupabaseMode()) {
     const vault = readVault()
     const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: {} }))
     if (vault && session?.user?.id === vault.uid && session.refresh_token) {
       // Segel token paling baru sebelum keluar (rotasi terakhir ikut).
       await resealVault(vault.uid, session.refresh_token, session.user.email).catch(() => false)
-      try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+      removeSupabaseSessionLocally()
+      forgetVaultKey(vault.uid)
     } else {
       if (vault && session?.user && session.user.id !== vault.uid) clearVault()
       try { await supabase.auth.signOut() } catch {}
@@ -491,19 +514,45 @@ export async function fingerprintLogin() {
   const payload = await openVault(presented.prf)
   if (!payload) return { error: 'Brankas sesi tidak bisa dibuka dengan sidik jari ini — masuk dengan kata sandi, lalu daftarkan ulang fingerprint' }
   const { data, error } = await supabase.auth.refreshSession({ refresh_token: payload.refreshToken })
-  if (error || !data?.session?.user || data.session.user.id !== vault.uid) {
-    // Token dicabut/kedaluwarsa (mis. kata sandi diganti, keluar dari
-    // perangkat lain dengan scope global): brankas tidak berguna lagi.
+  if (error) {
+    // Bedakan token memang mati vs gangguan sesaat: hanya token yang
+    // ditolak server (400/401/403, invalid_grant — mis. kata sandi
+    // diganti atau keluar scope global dari perangkat lain) yang membuat
+    // brankas tidak berguna. Galat jaringan/5xx TIDAK boleh menghancurkan
+    // brankas; tokennya kemungkinan masih sah, cukup coba lagi.
+    const dead = [400, 401, 403].includes(error.status) ||
+      /invalid_grant|refresh_token_not_found|refresh_token_already_used|session_not_found/i.test(`${error.code || ''} ${error.message || ''}`)
+    if (!dead) return { error: 'Login sidik jari gagal karena gangguan jaringan/server — coba lagi sebentar lagi' }
     clearVault()
-    try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+    removeSupabaseSessionLocally()
+    return { error: 'Sesi sidik jari sudah tidak berlaku — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim' }
+  }
+  if (!data?.session?.user || data.session.user.id !== vault.uid) {
+    clearVault()
+    removeSupabaseSessionLocally()
     return { error: 'Sesi sidik jari sudah tidak berlaku — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim' }
   }
   // Token berotasi sesudah dipakai: segel ulang token terbaru.
   await resealVault(vault.uid, data.session.refresh_token, data.session.user.email).catch(() => false)
   const { data: rows, error: rowErr } = await supabase.from('users').select('*').eq('id', vault.uid).limit(1)
   const row = (rows || [])[0]
-  if (rowErr || !row) return { error: 'Akun tidak ditemukan — masuk dengan kata sandi' }
+  if (rowErr) {
+    // Sesi Auth sudah terbentuk tapi profil gagal dibaca (gangguan
+    // sesaat): hapus sesi dari browser saja, brankas yang baru disegel
+    // ulang tetap sah untuk percobaan berikutnya.
+    removeSupabaseSessionLocally()
+    forgetVaultKey(vault.uid)
+    return { error: 'Login sidik jari gagal membaca akun — coba lagi sebentar lagi' }
+  }
+  if (!row) {
+    clearVault()
+    try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+    return { error: 'Akun tidak ditemukan — masuk dengan kata sandi' }
+  }
   if (row.status !== 'active') {
+    // Akun belum disetujui: cabut sesi + hapus brankas, jangan sisakan
+    // token berotasi yang sudah dicabut di dalam brankas.
+    clearVault()
     try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
     return { error: 'Akun masih menunggu persetujuan admin' }
   }
