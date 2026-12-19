@@ -166,30 +166,30 @@ export default function Login() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr]">
       {/* Panel kiri: pratinjau papan tugas (data contoh) */}
-      <div className="hidden lg:flex flex-col justify-between bg-stone-900 text-stone-100 p-10 border-r border-stone-800 kertas-grid">
+      <div className="hidden lg:flex flex-col justify-between bg-stone-900 text-stone-100 p-10 border-r border-stone-800">
         <div className="flex items-center gap-2"><img src="/icon-192.png" alt="Kerja Sama" className="h-9 w-9 rounded-lg bg-white object-cover ring-1 ring-stone-700" /><div className="font-disp font-semibold text-2xl">Kerja <span className="text-stone-400">Sama</span></div></div>
         <div>
           <h1 className="font-disp text-4xl font-semibold leading-tight">Tugas, tenggat, dan laporan tim lapangan dalam satu papan.</h1>
-          <p className="text-dim mt-4 max-w-md text-sm leading-relaxed">Untuk mandor, surveior, dan anggota tim: siapa mengerjakan apa, kapan tenggatnya, dan laporan apa yang sudah masuk.</p>
+          <p className="text-stone-300 mt-4 max-w-md text-sm leading-relaxed">Untuk mandor, surveior, dan anggota tim: siapa mengerjakan apa, kapan tenggatnya, dan laporan apa yang sudah masuk.</p>
         </div>
         <div className="rounded-xl border border-stone-700 bg-stone-800/60">
           <div className="flex items-center justify-between border-b border-stone-700 px-4 py-3">
             <span className="text-sm font-medium">Papan tugas hari ini</span>
-            <span className="font-mono text-xs text-dim">contoh</span>
+            <span className="font-mono text-xs text-stone-400">contoh</span>
           </div>
           <div className="divide-y divide-stone-700/70">
             <BoardRow title="Survey lokasi proyek Cibinong" meta="Budi · Operasional" date="Besok" cap="Dikerjakan" tone="border-orange-300/60 text-orange-200" />
             <BoardRow title="Kirim laporan mingguan" meta="Budi · Operasional" date="Hari ini" cap="Belum mulai" tone="border-stone-500 text-stone-300" urgent />
             <BoardRow title="Sinkronisasi data sensor" meta="Admin · Proyek demo" date="Kemarin" cap="Selesai" tone="border-green-300/50 text-green-200" />
           </div>
-          <div className="flex items-center justify-between px-4 py-3 text-xs text-dim">
+          <div className="flex items-center justify-between px-4 py-3 text-xs text-stone-400">
             <span>Progres tim</span>
             <span className="font-mono text-stone-200">1 dari 3 selesai</span>
           </div>
         </div>
       </div>
       {/* Panel kanan: form */}
-      <div className="relative flex flex-col items-center justify-center p-6 bg-canvas kertas-grid">
+      <div className="relative flex flex-col items-center justify-center p-6 bg-canvas">
         <button onClick={toggleDark} title="Tema" aria-label="Ganti tema terang/gelap"
           className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-lg border border-line bg-surface text-inksoft hover:text-ink">
           {dark ? <Sun className="h-4 w-4" strokeWidth={1.5}/> : <Moon className="h-4 w-4" strokeWidth={1.5}/>}
@@ -283,9 +283,9 @@ function BoardRow({title, meta, date, cap, tone, urgent}) {
   return <div className="flex items-center gap-3 px-4 py-3">
     <div className="min-w-0 flex-1">
       <div className="truncate text-sm font-medium">{title}</div>
-      <div className="mt-0.5 text-xs text-dim">{meta}</div>
+      <div className="mt-0.5 text-xs text-stone-400">{meta}</div>
     </div>
-    <span className={'hidden font-mono text-xs sm:inline ' + (urgent ? 'text-orange-300' : 'text-dim')}>{date}</span>
+    <span className={'hidden font-mono text-xs sm:inline ' + (urgent ? 'text-orange-300' : 'text-stone-400')}>{date}</span>
     <span className={'cap ' + tone}>{cap}</span>
   </div>
 }

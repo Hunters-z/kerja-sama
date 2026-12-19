@@ -52,7 +52,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-canvas kertas-grid">
+    <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-canvas">
       <div className="w-full max-w-sm">
         <div className="font-disp font-semibold text-xl mb-4 text-ink">Kerja <span className="text-dim">Sama</span></div>
         {view === 'checking' && (

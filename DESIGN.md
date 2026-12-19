@@ -10,7 +10,7 @@ tenggat hari ini/lewat. Warna mengikuti tema project sendiri.
   hanya status — bukan pill).
 - Signature: cap status stempel + papan "Fokus hari ini" di dashboard;
   panel login desktop pratinjau papan contoh berlabel contoh, login
-  mobile poster ringkas (cap + headline) di atas kertas bergaris tipis.
+  mobile poster ringkas (cap + headline) di atas latar polos bersih tanpa grid kotak.
 - Tema: terang/gelap satu sumber (`src/lib/theme.js`, kunci `zk_dark`),
   kunjungan pertama mengikuti sistem, anti-kilat di `index.html`
   sebelum render pertama — halaman masuk dan reset ikut gelap.
