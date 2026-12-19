@@ -10,32 +10,12 @@ const seed = () => ({
     { id:'u2', name:'Budi Lapangan', username:'budi', password:'sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0:58dd275c1dc25301f2537f0c04a939baeab27db975ab57b08f7baf07c12949e4', role:'member', teamId:'T-DEMO', status:'active', credId:null },
   ],
   teams: [{ id:'T-DEMO', name:'Tim Demo', adminId:'u1' }],
-  tasks: [
-    { id:'t1', teamId:'T-DEMO', title:'Survey lokasi proyek Cibinong', assignee:'u2', status:'On Progress', priority:'Tinggi', project:'Operasional', pinned:false, deadline: new Date(Date.now()+864e5).toISOString().slice(0,10), note:'', subtasks:[] },
-    { id:'t2', teamId:'T-DEMO', title:'Kirim laporan mingguan', assignee:'u2', status:'To Do', priority:'Sedang', project:'Operasional', pinned:true, deadline: new Date(Date.now()+3*864e5).toISOString().slice(0,10), note:'', subtasks:[] },
-    { id:'t3', teamId:'T-DEMO', title:'Sinkronisasi data sensor', assignee:'u1', status:'Done', priority:'Rendah', project:'Proyek Demo', pinned:false, deadline: new Date(Date.now()-864e5).toISOString().slice(0,10), note:'', subtasks:[] },
-  ],
-  projects: [
-    { id:'p1', teamId:'T-DEMO', name:'Proyek Demo', description:'Contoh proyek untuk melacak progres pekerjaan tim.', deadline: new Date(Date.now()+14*864e5).toISOString().slice(0,10) },
-    { id:'p2', teamId:'T-DEMO', name:'Operasional', description:'Pekerjaan rutin & koordinasi harian tim.', deadline: '' },
-  ],
-  docs: [
-    { id:'d1', teamId:'T-DEMO', icon:'file-text', title:'Catatan Rapat Kick-off', category:'Rapat & Koordinasi', pic:'Admin Lapangan', updatedAt:'Baru saja',
-      blocks: [
-        { id:'b1', type:'h1', content:'Agenda & Peserta Rapat' },
-        { id:'b2', type:'paragraph', content:'Konteks singkat dan tujuan utama pertemuan.' },
-        { id:'b3', type:'todo', checked:false, content:'Tindak lanjut 1 — PIC & Tenggat Waktu' },
-      ] },
-  ],
-  snippets: [
-    { id:'s1', teamId:'T-DEMO', title:'Template Laporan', content:'Progress: \nKendala: \nRencana besok: ' },
-  ],
-  activity: [
-    { id:'a1', teamId:'T-DEMO', actor:'Sistem', action:'Ruang kerja dibuat', icon:'sparkles', at:new Date().toISOString() },
-  ],
-  reports: [
-    { id:'r1', teamId:'T-DEMO', userId:'u2', title:'Laporan mingguan #1', body:'Progress survey 70%, kendala cuaca.', at:new Date().toISOString() },
-  ],
+  tasks: [],
+  projects: [],
+  docs: [],
+  snippets: [],
+  activity: [],
+  reports: [],
   features: { announcements: true, attendance: true, inventory: false, expenses: false, chat: true },
   announcements: [],
   attendance: [],
@@ -74,6 +54,11 @@ export function loadDB() {
       if (!d.category) d.category = 'Umum'
       if (!d.updatedAt) d.updatedAt = 'Baru saja'
     }
+    // Dummy seed lama dihapus persis id+judulnya; data asli tidak disentuh.
+    const dummyTugas = { t1:'Survey lokasi proyek Cibinong', t2:'Kirim laporan mingguan', t3:'Sinkronisasi data sensor' }
+    db.tasks = (db.tasks||[]).filter(t => dummyTugas[t.id] !== t.title)
+    db.projects = (db.projects||[]).filter(x => !(x.id==='p1' && x.name==='Proyek Demo'))
+    db.docs = (db.docs||[]).filter(x => !(x.id==='d1' && x.title==='Catatan Rapat Kick-off'))
     return db
   } catch { return seed() }
 }

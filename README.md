@@ -30,7 +30,7 @@ UI: papan tugas mandor dan buku catatan lapangan — kertas putih hangat, tinta 
 ```bash
 npm install && npm run dev
 ```
-Akun demo (mode lokal saja — di mode Supabase tidak ada akun demo, daftar dulu): `admin/admin123` (admin) · `budi/budi123` (anggota). Tugas/dokumen demo di tim Supabase ditulis atas nama pendiri tim (bukan akun demo); artefak demo lama (tugas atas nama `u1`/`u2`, dokumen PIC "Admin Lapangan") diperbaiki otomatis saat Dashboard dibuka. Seed demo T-DEMO di `supabase.sql` dihapus — bila database sudah menjalankan SQL lama, bersihkan dengan SQL di `SETUP.md` §1c.
+Akun demo (mode lokal saja — di mode Supabase tidak ada akun demo, daftar dulu): `admin/admin123` (admin) · `budi/budi123` (anggota). Tim Supabase baru mulai kosong — tidak ada seed dummy otomatis dan tidak ada tombol muat data demo; Dashboard menampilkan keadaan kosong sampai tugas pertama dibuat. Data dimuat paralel (satu gelombang permintaan), bukan berurutan. Artefak demo lama (tugas atas nama `u1`/`u2`, dokumen PIC "Admin Lapangan") diperbaiki otomatis di latar saat Dashboard dibuka. Seed demo T-DEMO di `supabase.sql` dihapus — bila database sudah menjalankan SQL lama, bersihkan dengan SQL di `SETUP.md` §1c.
 
 ## Deploy Vercel
 1. Push ke GitHub → import di Vercel → Deploy (framework otomatis Vite)

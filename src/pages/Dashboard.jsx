@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { supabase, getCurrentUser, seedDemoData, repairDemoAssignees, isSupabaseMode } from '@/lib/supabase'
+import { supabase, getCurrentUser, repairDemoAssignees, isSupabaseMode } from '@/lib/supabase'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
 import { fmtDeadline } from '@/lib/format.js'
 import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
@@ -35,19 +35,20 @@ export default function Dashboard() {
   const [users, setUsers] = useState([])
   const [teams, setTeams] = useState([])
   const [loading, setLoading] = useState(true)
-  const [seeding, setSeeding] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteText, setNoteText] = useState('')
   const supabaseMode = isSupabaseMode()
 
   useEffect(() => {
     async function loadSupabase(u) {
-      const { data: t } = await supabase.from('tasks').select('*').eq('team_id', u.team_id)
-      const { data: pjs } = await supabase.from('projects').select('*').eq('team_id', u.team_id)
-      const { data: dcs } = await supabase.from('docs').select('*').eq('team_id', u.team_id)
-      const { data: pls } = await supabase.from('polls').select('*').eq('team_id', u.team_id)
-      const { data: us } = await supabase.from('users').select('*').eq('team_id', u.team_id)
-      const { data: tms } = await supabase.from('teams').select('*').eq('id', u.team_id)
+      const [{ data: t }, { data: pjs }, { data: dcs }, { data: pls }, { data: us }, { data: tms }] = await Promise.all([
+        supabase.from('tasks').select('*').eq('team_id', u.team_id),
+        supabase.from('projects').select('*').eq('team_id', u.team_id),
+        supabase.from('docs').select('*').eq('team_id', u.team_id),
+        supabase.from('polls').select('*').eq('team_id', u.team_id),
+        supabase.from('users').select('*').eq('team_id', u.team_id),
+        supabase.from('teams').select('*').eq('id', u.team_id),
+      ])
       return { t: t || [], pjs: pjs || [], dcs: dcs || [], pls: pls || [], us: us || [], tms: tms || [] }
     }
     function applyData(d) {
@@ -79,42 +80,34 @@ export default function Dashboard() {
         return
       }
 
-      let d = await loadSupabase(u)
-      // Tim kosong: isi data demo lewat API (sekali), lalu baca ulang — TANPA
-      // window.location.reload() (pola lama me-reload tanpa henti bila seed gagal).
-      // Tugas demo ditulis atas nama pendiri tim (u), bukan akun demo.
-      if (d.t.length === 0 && u.team_id) {
-        const r = await seedDemoData(u.team_id, u)
-        if (r.seeded) d = await loadSupabase(u)
-      }
+      const d = await loadSupabase(u)
+      // Dummy seed lama (persis id+judul) disembunyikan langsung dan
+      // dihapus di latar; data asli user tidak disentuh.
+      const dummyTugas = { t1:'Survey lokasi proyek Cibinong', t2:'Kirim laporan mingguan', t3:'Sinkronisasi data sensor' }
+      const dummyAda = d.t.filter(t => dummyTugas[t.id] === t.title)
+      d.t = d.t.filter(t => dummyTugas[t.id] !== t.title)
+      const dummyDoc = d.dcs.filter(x => x.id==='d1' && x.title==='Catatan Rapat Kick-off')
+      d.dcs = d.dcs.filter(x => !(x.id==='d1' && x.title==='Catatan Rapat Kick-off'))
+      const dummyProyek = d.pjs.filter(x => x.id==='p1' && x.name==='Proyek Demo')
+      d.pjs = d.pjs.filter(x => !(x.id==='p1' && x.name==='Proyek Demo'))
+      if (dummyAda.length) supabase.from('tasks').delete().in('id', dummyAda.map(t=>t.id)).then(()=>{},()=>{})
+      if (dummyDoc.length) supabase.from('docs').delete().in('id', dummyDoc.map(x=>x.id)).then(()=>{},()=>{})
+      if (dummyProyek.length) supabase.from('projects').delete().in('id', dummyProyek.map(x=>x.id)).then(()=>{},()=>{})
       applyData(d)
+      setLoading(false)
       // Perbaiki artefak demo lama (tugas/dokumen atas nama u1/u2 / 'Admin
       // Lapangan') bila masih ada di tim ini — alihkan ke pengguna saat ini.
       if (u.team_id) {
-        const rep = await repairDemoAssignees(u.team_id, u.id, u.name)
+        repairDemoAssignees(u.team_id, u.id, u.name).then(rep => {
         if (rep.repaired > 0) {
           setTasks(ts => ts.map(x => (x.assignee === 'u1' || x.assignee === 'u2') ? { ...x, assignee: u.id } : x))
           setDocs(ds => ds.map(x => x.pic === 'Admin Lapangan' ? { ...x, pic: u.name || '' } : x))
         }
+        }).catch(() => {})
       }
-      setLoading(false)
     }
     load()
   }, [])
-
-  const seedNow = async () => {
-    if (!user || seeding) return
-    setSeeding(true)
-    const r = await seedDemoData(user.team_id, user)
-    if (r.seeded) {
-      const { data: t } = await supabase.from('tasks').select('*').eq('team_id', user.team_id)
-      const { data: pjs } = await supabase.from('projects').select('*').eq('team_id', user.team_id)
-      const { data: dcs } = await supabase.from('docs').select('*').eq('team_id', user.team_id)
-      const { data: pls } = await supabase.from('polls').select('*').eq('team_id', user.team_id)
-      setTasks(t || []); setProjects(pjs || []); setDocs(dcs || []); setPolls(pls || [])
-    }
-    setSeeding(false)
-  }
 
   if (loading) return <PapanSkeleton />
 
@@ -219,10 +212,9 @@ export default function Dashboard() {
         {tasks.length === 0 ? (
           <div className="p-6 text-center">
             <p className="text-sm font-semibold text-ink">Belum ada tugas di tim ini</p>
-            <p className="mt-1 text-[13px] text-inksoft">Mulai dengan membuat tugas pertama{supabaseMode ? ', atau muat data demo' : ''}.</p>
+            <p className="mt-1 text-[13px] text-inksoft">Mulai dengan membuat tugas pertama untuk tim ini.</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button onClick={() => navigate('/tugas?new=1')} className="rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-surface hover:opacity-90 transition-colors duration-150">Buat tugas pertama</button>
-              {supabaseMode && <button onClick={seedNow} disabled={seeding} className="rounded-lg border border-line px-4 py-2 text-[13px] font-medium text-ink hover:bg-subtle disabled:opacity-50 transition-colors duration-150">{seeding ? 'Memuat…' : 'Muat data demo'}</button>}
             </div>
           </div>
         ) : (

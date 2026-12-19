@@ -175,16 +175,14 @@ export default function Login() {
         <div className="rounded-xl border border-stone-700 bg-stone-800/60">
           <div className="flex items-center justify-between border-b border-stone-700 px-4 py-3">
             <span className="text-sm font-medium">Papan tugas hari ini</span>
-            <span className="font-mono text-xs text-stone-400">contoh</span>
+            
           </div>
           <div className="divide-y divide-stone-700/70">
-            <BoardRow title="Survey lokasi proyek Cibinong" meta="Budi · Operasional" date="Besok" cap="Dikerjakan" tone="border-orange-300/60 text-orange-200" />
-            <BoardRow title="Kirim laporan mingguan" meta="Budi · Operasional" date="Hari ini" cap="Belum mulai" tone="border-stone-500 text-stone-300" urgent />
-            <BoardRow title="Sinkronisasi data sensor" meta="Admin · Proyek demo" date="Kemarin" cap="Selesai" tone="border-green-300/50 text-green-200" />
+            <div className="px-4 py-6 text-center text-sm text-stone-400">Papan mulai kosong — tugas pertama dibuat tim sendiri.</div>
           </div>
           <div className="flex items-center justify-between px-4 py-3 text-xs text-stone-400">
             <span>Progres tim</span>
-            <span className="font-mono text-stone-200">1 dari 3 selesai</span>
+            <span className="font-mono text-stone-200">0 tugas</span>
           </div>
         </div>
       </div>
