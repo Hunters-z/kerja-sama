@@ -1,7 +1,7 @@
 // Service worker minimal Kerja Sama (PWA): cache shell aplikasi saat install,
 // stale-while-revalidate untuk aset same-origin, network-first untuk navigasi.
 // Data (localStorage / Supabase) TIDAK pernah di-cache di sini.
-const CACHE = 'kerja-sama-v1'
+const CACHE = 'kerja-sama-v2'
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', event => {
@@ -19,9 +19,10 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
   if (request.mode === 'navigate') {
     // Navigasi: jaringan dulu, jatuh ke cache bila offline.
-    event.respondWith(fetch(request).catch(() => caches.match('/index.html')))
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => caches.match('/index.html')))
     return
   }
+  if (new URL(request.url).pathname === '/sw.js') return
   // Aset: sajikan cache sambil memperbarui di latar belakang.
   // Response HARUS di-clone secara sinkron sebelum dikembalikan ke halaman:
   // clone yang ditunda (di dalam .then caches.open) balapan dengan konsumsi

@@ -167,6 +167,50 @@ function clearLocalSession() {
 // Guard (yang membaca cermin lokal) tidak meloloskan user yang sebenarnya sudah
 // keluar. SIGNED_IN / TOKEN_REFRESHED tidak butuh aksi: pencerminan dilakukan
 // eksplisit oleh setCurrentUser saat login/daftar.
+// Token sesi yang sedang tersimpan di browser (sb-*-auth-token), atau null.
+function storedRefreshToken() {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && /^sb-.*-auth-token$/.test(k)) {
+        const v = JSON.parse(localStorage.getItem(k) || 'null')
+        if (v?.refresh_token) return v.refresh_token
+      }
+    }
+  } catch {}
+  return null
+}
+
+// Kunci logout antar-tab: logout berbrankas hanya menghapus sesi dari
+// penyimpanan, jadi tab lain tidak menerima SIGNED_OUT. Tanpa kunci ini tab
+// lain yang masih terbuka bisa memperbarui (merotasi) token sesi yang sama
+// sesudah logout — token di brankas jadi basi dan login sidik jari ditolak
+// refresh_token_already_used. Tab yang menerima kunci menghentikan
+// auto-refresh dan menghapus sesi lokalnya TANPA signOut.
+const FP_LOGOUT_KEY = 'kerja_fp_logout_v1'
+function setFpLogoutLock(uid) {
+  try { localStorage.setItem(FP_LOGOUT_KEY, JSON.stringify({ uid, ts: Date.now() })) } catch {}
+}
+function clearFpLogoutLock() {
+  try { localStorage.removeItem(FP_LOGOUT_KEY) } catch {}
+}
+function fpLogoutLock() {
+  try { return JSON.parse(localStorage.getItem(FP_LOGOUT_KEY) || 'null') } catch { return null }
+}
+function applyFpLogoutLock() {
+  const lock = fpLogoutLock()
+  const vault = readVault()
+  if (!lock || !vault || lock.uid !== vault.uid) return false
+  try { supabase.auth.stopAutoRefresh() } catch {}
+  removeSupabaseSessionLocally()
+  try { localStorage.removeItem(SESSION_KEY) } catch {}
+  clearLocalSession()
+  return true
+}
+if (isSupabaseMode() && typeof window !== 'undefined') {
+  window.addEventListener('storage', e => { if (e.key === FP_LOGOUT_KEY && e.newValue) applyFpLogoutLock() })
+}
+
 if (isSupabaseMode()) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !session)) {
@@ -177,8 +221,18 @@ if (isSupabaseMode()) {
     // terbaru selama kuncinya masih di memori (sesudah daftar/login
     // fingerprint). Hanya crypto + localStorage di sini, tanpa panggilan
     // Supabase (menghindari deadlock callback auth).
-    if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.user && session.refresh_token) {
+    if (event === 'TOKEN_REFRESHED' && session?.user && session.refresh_token) {
+      // Token hasil rotasi selalu penerus token brankas: segel walau sesi
+      // tersimpan sudah dihapus logout (siaran tab lain bisa tiba belakangan).
       resealVault(session.user.id, session.refresh_token, session.user.email).catch(() => {})
+      if (fpLogoutLock()?.uid === session.user.id) applyFpLogoutLock()
+    }
+    if (event === 'SIGNED_IN' && session?.user && session.refresh_token) {
+      // SIGNED_IN bisa siaran basi dari tab lain (sesi lama yang tokennya
+      // sudah berotasi). Hanya segel bila tokennya persis sesi tersimpan
+      // saat penulisan — guard dievaluasi di dalam antrean brankas.
+      const tok = session.refresh_token
+      resealVault(session.user.id, tok, session.user.email, () => storedRefreshToken() === tok).catch(() => {})
     }
   })
 }
@@ -252,6 +306,8 @@ export async function login(identifier, password) {
   // sesudah perangkat dipakai orang lain.
   const vault = readVault()
   if (vault && vault.uid !== data.id) clearVault()
+  clearFpLogoutLock()
+  try { supabase.auth.startAutoRefresh() } catch {}
   await setCurrentUser(data)
   return { user: data }
 }
@@ -398,8 +454,13 @@ export async function logout() {
     const vault = readVault()
     const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: {} }))
     if (vault && session?.user?.id === vault.uid && session.refresh_token) {
-      // Segel token paling baru sebelum keluar (rotasi terakhir ikut).
-      await resealVault(vault.uid, session.refresh_token, session.user.email).catch(() => false)
+      // Hentikan auto-refresh + kunci tab lain DULU, baru segel token paling
+      // baru dan hapus sesi: tidak ada rotasi sesudah segel terakhir yang
+      // membuat token brankas basi.
+      try { supabase.auth.stopAutoRefresh() } catch {}
+      setFpLogoutLock(vault.uid)
+      const tok = session.refresh_token
+      await resealVault(vault.uid, tok, session.user.email, () => storedRefreshToken() === tok).catch(() => false)
       removeSupabaseSessionLocally()
       forgetVaultKey(vault.uid)
     } else {
@@ -491,10 +552,24 @@ export async function enrollFingerprint(user) {
     clearVault()
     return { credId, vault: false }
   }
+  clearFpLogoutLock()
+  try { supabase.auth.startAutoRefresh() } catch {}
   await createVault({
     uid: user.id, credId, saltBytes: salt, prfBytes: prf,
     refreshToken: session.refresh_token, email: session.user.email,
   })
+  // Sesi bisa berotasi selama pendaftaran (auto-refresh / tab lain):
+  // pastikan brankas memegang token sesi tersimpan yang paling baru.
+  for (let i = 0; i < 2; i++) {
+    const stored = storedRefreshToken()
+    if (!stored) break
+    const { data: { session: now } } = await supabase.auth.getSession().catch(() => ({ data: {} }))
+    if (!now?.refresh_token || now.user.id !== user.id) break
+    if (now.refresh_token === stored) {
+      await resealVault(user.id, now.refresh_token, now.user.email, () => storedRefreshToken() === now.refresh_token).catch(() => false)
+      break
+    }
+  }
   return { credId, vault: true }
 }
 
@@ -512,7 +587,20 @@ export async function fingerprintLogin() {
   if (!presented || presented.credId !== vault.credId) return { error: 'Fingerprint tidak dikenali di perangkat ini' }
   if (!presented.prf) return { error: 'Perangkat ini tidak mendukung kunci sidik jari (PRF) — masuk dengan kata sandi' }
   const payload = await openVault(presented.prf)
-  if (!payload) return { error: 'Brankas sesi tidak bisa dibuka dengan sidik jari ini — masuk dengan kata sandi, lalu daftarkan ulang fingerprint' }
+  if (!payload) return { error: 'Brankas sesi tidak bisa dibuka dengan sidik jari ini — masuk dengan kata sandi, lalu daftarkan ulang fingerprint', code: 'vault_open_failed' }
+  // Kosongkan sesi tersimpan + hentikan auto-refresh sebelum menukar token:
+  // sesi sisa dari tab lain yang berubah di tengah refresh membuat auth-js
+  // membuang token hasil rotasi (commit guard), padahal token brankas sudah
+  // terpakai di server — percobaan berikutnya lalu ditolak already_used.
+  try { supabase.auth.stopAutoRefresh() } catch {}
+  removeSupabaseSessionLocally()
+  const vaultAgeMin = vault.updatedAt ? Math.max(0, Math.round((Date.now() - vault.updatedAt) / 60000)) : null
+  const diag = e => {
+    const code = e?.code || e?.name || 'unknown'
+    const http = e?.status ? ` · HTTP ${e.status}` : ''
+    const age = vaultAgeMin !== null ? ` · brankas ${vaultAgeMin} mnt` : ''
+    return { code, suffix: ` (kode: ${code}${http}${age})` }
+  }
   const { data, error } = await supabase.auth.refreshSession({ refresh_token: payload.refreshToken })
   if (error) {
     // Bedakan token memang mati vs gangguan sesaat: hanya token yang
@@ -522,16 +610,29 @@ export async function fingerprintLogin() {
     // brankas; tokennya kemungkinan masih sah, cukup coba lagi.
     const dead = [400, 401, 403].includes(error.status) ||
       /invalid_grant|refresh_token_not_found|refresh_token_already_used|session_not_found/i.test(`${error.code || ''} ${error.message || ''}`)
-    if (!dead) return { error: 'Login sidik jari gagal karena gangguan jaringan/server — coba lagi sebentar lagi' }
+    const d = diag(error)
+    if (!dead) {
+      try { supabase.auth.startAutoRefresh() } catch {}
+      return { error: 'Login sidik jari gagal karena gangguan jaringan/server — coba lagi sebentar lagi' + d.suffix, code: d.code }
+    }
     clearVault()
+    clearFpLogoutLock()
     removeSupabaseSessionLocally()
-    return { error: 'Sesi sidik jari sudah tidak berlaku — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim' }
+    const sebab = /already_used/i.test(d.code)
+      ? 'token sesi sudah dipakai/berotasi di tab atau perangkat lain'
+      : /not_found|session_not_found/i.test(d.code)
+        ? 'sesi sudah dicabut di server (keluar global / kata sandi diganti)'
+        : 'sesi ditolak server'
+    return { error: `Sesi sidik jari sudah tidak berlaku: ${sebab} — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim` + d.suffix, code: d.code }
   }
   if (!data?.session?.user || data.session.user.id !== vault.uid) {
     clearVault()
+    clearFpLogoutLock()
     removeSupabaseSessionLocally()
-    return { error: 'Sesi sidik jari sudah tidak berlaku — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim' }
+    return { error: 'Sesi sidik jari sudah tidak berlaku: sesi hasil tukar bukan akun brankas — masuk dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim (kode: vault_uid_mismatch)', code: 'vault_uid_mismatch' }
   }
+  clearFpLogoutLock()
+  try { supabase.auth.startAutoRefresh() } catch {}
   // Token berotasi sesudah dipakai: segel ulang token terbaru.
   await resealVault(vault.uid, data.session.refresh_token, data.session.user.email).catch(() => false)
   const { data: rows, error: rowErr } = await supabase.from('users').select('*').eq('id', vault.uid).limit(1)

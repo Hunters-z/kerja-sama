@@ -27,6 +27,20 @@ const VAULT_KEY = 'kerja_fp_vault_v1'
 // meminta sidik jari lagi. Non-extractable: tidak bisa diekspor JS.
 const keyCache = new Map() // uid -> CryptoKey
 
+// Semua operasi brankas diserialkan lewat satu antrean. Tanpa ini, dua
+// reseal yang berjalan bersamaan (mis. TOKEN_REFRESHED dari tab lain +
+// reseal eksplisit saat logout) bisa selesai di luar urutan: segel token
+// LAMA yang selesai belakangan menimpa token baru, dan login sidik jari
+// berikutnya menyajikan token yang sudah berotasi (refresh_token_already_used
+// / family dicabut server). Antrean menjamin urutan panggilan = urutan tulis.
+let vaultChain = Promise.resolve()
+let vaultGeneration = 0 // naik saat clearVault: segel antrean lama tidak boleh menghidupkan brankas
+function enqueueVault(fn) {
+  const run = vaultChain.then(fn, fn)
+  vaultChain = run.then(() => {}, () => {})
+  return run
+}
+
 const bufToB64url = buf => {
   const b = new Uint8Array(buf)
   let s = ''
@@ -53,6 +67,7 @@ export function readVault() {
 }
 
 export function clearVault() {
+  vaultGeneration++
   try { localStorage.removeItem(VAULT_KEY) } catch {}
   keyCache.clear()
 }
@@ -87,35 +102,51 @@ async function sealWithKey({ uid, credId, saltB64, key, refreshToken, email }) {
 
 // Segel brankas baru dari keluaran PRF (saat pendaftaran fingerprint).
 export async function createVault({ uid, credId, saltBytes, prfBytes, refreshToken, email }) {
-  const key = await deriveVaultKey(prfBytes, saltBytes)
-  return sealWithKey({ uid, credId, saltB64: bufToB64url(saltBytes), key, refreshToken, email })
+  const gen = vaultGeneration
+  return enqueueVault(async () => {
+    const key = await deriveVaultKey(prfBytes, saltBytes)
+    if (gen !== vaultGeneration) return null
+    return sealWithKey({ uid, credId, saltB64: bufToB64url(saltBytes), key, refreshToken, email })
+  })
 }
 
 // Buka brankas dengan keluaran PRF. Mengembalikan payload
 // { uid, email, refreshToken } atau null bila sidik jari/kunci tidak cocok
 // (AES-GCM gagal verifikasi). Kunci yang benar disimpan di memori.
 export async function openVault(prfBytes) {
-  const vault = readVault()
-  if (!vault) return null
-  try {
-    const key = await deriveVaultKey(prfBytes, b64urlToBuf(vault.salt))
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: b64urlToBuf(vault.iv) }, key, b64urlToBuf(vault.ct),
-    )
-    const payload = JSON.parse(new TextDecoder().decode(plain))
-    if (!payload || payload.uid !== vault.uid || !payload.refreshToken) return null
-    keyCache.set(vault.uid, key)
-    return payload
-  } catch { return null }
+  // Ikut antrean: baca brankas SESUDAH segel yang sedang berjalan selesai,
+  // bukan ciphertext lama yang tokennya mungkin sudah berotasi.
+  return enqueueVault(async () => {
+    const vault = readVault()
+    if (!vault) return null
+    try {
+      const key = await deriveVaultKey(prfBytes, b64urlToBuf(vault.salt))
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64urlToBuf(vault.iv) }, key, b64urlToBuf(vault.ct),
+      )
+      const payload = JSON.parse(new TextDecoder().decode(plain))
+      if (!payload || payload.uid !== vault.uid || !payload.refreshToken) return null
+      keyCache.set(vault.uid, key)
+      return payload
+    } catch { return null }
+  })
 }
 
 // Segel ulang dengan refresh token terbaru memakai kunci di memori
 // (sesudah rotasi token). false bila kunci tidak ada di memori — pemanggil
 // harus meminta sidik jari dulu (lockVaultWithFingerprint di supabase.js).
-export async function resealVault(uid, refreshToken, email) {
-  const vault = readVault()
-  const key = keyCache.get(uid)
-  if (!vault || vault.uid !== uid || !key || !refreshToken) return false
-  await sealWithKey({ uid, credId: vault.credId, saltB64: vault.salt, key, refreshToken, email })
-  return true
+export async function resealVault(uid, refreshToken, email, guard) {
+  const gen = vaultGeneration
+  return enqueueVault(async () => {
+    // Guard dievaluasi di dalam antrean, tepat sebelum menulis: pemanggil
+    // memakainya untuk menolak token basi (mis. SIGNED_IN siaran tab lain
+    // yang tokennya sudah tidak sama dengan sesi tersimpan).
+    if (gen !== vaultGeneration) return false
+    if (guard && !guard()) return false
+    const vault = readVault()
+    const key = keyCache.get(uid)
+    if (!vault || vault.uid !== uid || !key || !refreshToken) return false
+    await sealWithKey({ uid, credId: vault.credId, saltB64: vault.salt, key, refreshToken, email })
+    return true
+  })
 }
