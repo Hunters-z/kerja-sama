@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase, isSupabaseMode, updatePassword } from '@/lib/supabase'
+import { supabase, isSupabaseMode, updatePassword, disableFingerprintVault } from '@/lib/supabase'
 import { Button } from '@/components/ui/button.jsx'
 import { Field } from './Login.jsx'
 
@@ -47,6 +47,9 @@ export default function ResetPassword() {
     setBusy(false)
     if (r.error) return setErr(r.error)
     // Cabut sesi recovery: user masuk lagi dari /login dengan kata sandi baru.
+    // Kata sandi baru mencabut sesi lama di server, jadi brankas fingerprint
+    // lama ikut mati — hapus sekalian agar tidak ditawari login yang pasti gagal.
+    disableFingerprintVault()
     try { await supabase.auth.signOut() } catch {}
     setView('success')
   }

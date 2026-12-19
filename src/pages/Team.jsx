@@ -68,8 +68,12 @@ export default function Team() {
         // Sekalian buat brankas sesi terenkripsi kunci sidik jari (PRF)
         // agar login fingerprint tetap bisa sesudah keluar/logout.
         const r = await enrollFingerprint(user)
-        refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId:r.credId}:u)})
-        setMsg(r.vault
+        if (r.credId) refresh({...db, users:db.users.map(u=>u.id===user.id?{...u,credId:r.credId}:u)})
+        setMsg(r.sessionDead
+          ? 'Sesi masuk sudah tidak berlaku di server, jadi fingerprint belum didaftarkan. Keluar, masuk lagi dengan kata sandi, lalu daftarkan ulang fingerprint di sini.'
+          : r.verifyFailed
+          ? 'Sesi belum bisa diverifikasi ke server (gangguan jaringan) — fingerprint belum didaftarkan, coba lagi sebentar lagi.'
+          : r.vault
           ? 'Fingerprint terdaftar. Sekarang bisa masuk dengan sidik jari juga sesudah keluar.'
           : 'Fingerprint terdaftar untuk verifikasi absen, tapi perangkat ini tidak mendukung kunci sidik jari (PRF) — masuk sesudah keluar tetap memakai kata sandi.')
       } else {

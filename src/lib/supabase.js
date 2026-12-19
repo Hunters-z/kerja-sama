@@ -187,6 +187,19 @@ function storedRefreshToken() {
 // sesudah logout — token di brankas jadi basi dan login sidik jari ditolak
 // refresh_token_already_used. Tab yang menerima kunci menghentikan
 // auto-refresh dan menghapus sesi lokalnya TANPA signOut.
+// Cabut sesi yang baru terbentuk (jalur gagal login/daftar/verifikasi)
+// TANPA membunuh brankas fingerprint. signOut() bawaan scope-nya 'global':
+// mencabut SEMUA refresh token user di server, termasuk token di brankas
+// (dan brankas di perangkat lain) — login sidik jari berikutnya lalu
+// ditolak refresh_token_not_found walau brankas baru disegel. Bila brankas
+// milik user yang sama, sesi cukup dihapus dari penyimpanan browser;
+// selain itu signOut scope 'local' (hanya keluarga sesi ini).
+async function revokeSessionUnlessVault(uid) {
+  const vault = readVault()
+  if (vault && uid && vault.uid === uid) { removeSupabaseSessionLocally(); return }
+  try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+}
+
 const FP_LOGOUT_KEY = 'kerja_fp_logout_v1'
 function setFpLogoutLock(uid) {
   try { localStorage.setItem(FP_LOGOUT_KEY, JSON.stringify({ uid, ts: Date.now() })) } catch {}
@@ -289,16 +302,16 @@ export async function login(identifier, password) {
   // B1-F1 (KS-1): pembuatan profil gagal -> jangan sisakan sesi Auth hidup
   // (meniru jalur pending di bawah): sesi JWT tanpa baris users melanggar
   // invarian "sesi = pengguna terdaftar".
-  if (rowErr) { try { await supabase.auth.signOut() } catch {} return { error: rowErr.message } }
+  if (rowErr) { await revokeSessionUnlessVault(auth.user.id); return { error: rowErr.message } }
   let data = (rows || [])[0]
   if (!data) {
     const done = await ensureProfileRow(auth.user)
-    if (done.error) { try { await supabase.auth.signOut() } catch {} return { error: done.error } }
+    if (done.error) { await revokeSessionUnlessVault(auth.user.id); return { error: done.error } }
     data = done.user
   }
   if (data.status !== 'active') {
     // Jangan sisakan sesi Auth untuk akun yang belum disetujui admin.
-    try { await supabase.auth.signOut() } catch {}
+    await revokeSessionUnlessVault(auth.user.id)
     return { error: 'Akun sudah terkonfirmasi, tapi masih menunggu persetujuan admin tim — belum bisa masuk sebelum disetujui.', code: 'pending_approval' }
   }
   // Brankas fingerprint milik akun lain di perangkat bersama tidak boleh
@@ -371,11 +384,11 @@ export async function register({ name, username, email, password, teamId }) {
     // KS2-B1-F2b: pembuatan profil gagal -> jangan sisakan sesi Auth hidup,
     // meniru login() (dan cabang pending di bawah): invarian "sesi =
     // pengguna terdaftar" berlaku di kedua jalur.
-    if (done.error) { try { await supabase.auth.signOut() } catch {} return { error: done.error } }
+    if (done.error) { await revokeSessionUnlessVault(auth.user.id); return { error: done.error } }
     // B1-F2 (KS-1): profil hasil register tidak aktif (pending) -> sign-out,
     // meniru login(): invarian "pending = signed out" berlaku di kedua jalur.
     if (done.user.status === 'active') await setCurrentUser(done.user)
-    else { try { await supabase.auth.signOut() } catch {} }
+    else { await revokeSessionUnlessVault(done.user.id) }
     return { user: done.user, pending: done.user.status !== 'active' }
   }
   return { confirmEmail: true }
@@ -453,19 +466,28 @@ export async function logout() {
   if (isSupabaseMode()) {
     const vault = readVault()
     const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: {} }))
-    if (vault && session?.user?.id === vault.uid && session.refresh_token) {
+    if (vault && (!session?.user || session.user.id === vault.uid)) {
+      // Ada brankas milik akun ini: JANGAN signOut scope apa pun, juga
+      // bila getSession() tidak mengembalikan sesi (akses kedaluwarsa +
+      // refresh gagal sesaat). Jalur lama jatuh ke signOut() global di
+      // keadaan itu dan mencabut token brankas di server — login sidik
+      // jari berikutnya ditolak refresh_token_not_found.
       // Hentikan auto-refresh + kunci tab lain DULU, baru segel token paling
       // baru dan hapus sesi: tidak ada rotasi sesudah segel terakhir yang
       // membuat token brankas basi.
       try { supabase.auth.stopAutoRefresh() } catch {}
       setFpLogoutLock(vault.uid)
-      const tok = session.refresh_token
-      await resealVault(vault.uid, tok, session.user.email, () => storedRefreshToken() === tok).catch(() => false)
+      if (session?.refresh_token) {
+        const tok = session.refresh_token
+        await resealVault(vault.uid, tok, session.user.email, () => storedRefreshToken() === tok).catch(() => false)
+      }
       removeSupabaseSessionLocally()
       forgetVaultKey(vault.uid)
     } else {
       if (vault && session?.user && session.user.id !== vault.uid) clearVault()
-      try { await supabase.auth.signOut() } catch {}
+      // Scope 'local' saja: signOut() global mencabut semua sesi user,
+      // termasuk brankas fingerprint di perangkat/browser lain.
+      try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
     }
   }
   localStorage.removeItem(SESSION_KEY)
@@ -491,6 +513,19 @@ export async function lockFingerprintVault() {
   if (!presented || presented.credId !== vault.credId || !presented.prf) return false
   const payload = await openVault(presented.prf)
   if (!payload) return false
+  // Verifikasi token sesi ke server sebelum menyegelnya (alasan sama
+  // seperti enrollFingerprint): token mati dari localStorage tidak boleh
+  // menimpa brankas. Ditolak server = brankas tidak berguna lagi,
+  // kembalikan false agar pemanggil menonaktifkannya. Gangguan jaringan:
+  // segel token tersimpan apa adanya (usaha terbaik).
+  const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession().catch(e => ({ data: null, error: e }))
+  if (refreshed?.session?.user?.id === vault.uid && refreshed.session.refresh_token) {
+    await resealVault(vault.uid, refreshed.session.refresh_token, refreshed.session.user.email)
+    return true
+  }
+  const dead = [400, 401, 403].includes(refreshErr?.status) ||
+    /invalid_grant|refresh_token_not_found|refresh_token_already_used|session_not_found/i.test(`${refreshErr?.code || ''} ${refreshErr?.message || ''}`)
+  if (dead) return false
   const { data: { session } } = await supabase.auth.getSession()
   if (session?.user?.id === vault.uid && session.refresh_token) {
     await resealVault(vault.uid, session.refresh_token, session.user.email)
@@ -519,7 +554,7 @@ export async function checkSupabasePassword(password) {
   const { data, error } = await supabase.auth.signInWithPassword({ email: sessionEmail, password })
   if (error || !data?.user) return false
   if (data.user.id !== sessionUid) {
-    try { await supabase.auth.signOut() } catch {}
+    await revokeSessionUnlessVault(data.user.id)
     return false
   }
   return true
@@ -543,6 +578,27 @@ export async function saveCredId(userId, credId) {
 // tidak mendukung PRF: fingerprint tetap terdaftar untuk verifikasi absen,
 // tapi login sidik jari sesudah logout tidak tersedia di perangkat itu.
 export async function enrollFingerprint(user) {
+  // VERIFIKASI token ke server SEBELUM menyegel. getSession() hanya membaca
+  // sesi dari localStorage: access token bisa masih terlihat sah sementara
+  // refresh token-nya sudah dicabut/berotasi di server (signOut global dari
+  // tab/perangkat lain, kata sandi diganti). Menyegel token seperti itu
+  // membuat brankas berumur 0 menit langsung ditolak
+  // refresh_token_not_found saat login sidik jari pertama. refreshSession()
+  // memaksa tukar token ke server: berhasil = token hasil rotasi terbukti
+  // hidup dan itulah yang disegel; ditolak server = sesi memang mati,
+  // user harus masuk kata sandi lagi dulu (sesi baru), baru daftar ulang.
+  const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession().catch(e => ({ data: null, error: e }))
+  if (refreshErr || !refreshed?.session?.refresh_token || refreshed.session.user.id !== user.id) {
+    const dead = [400, 401, 403].includes(refreshErr?.status) ||
+      /invalid_grant|refresh_token_not_found|refresh_token_already_used|session_not_found/i.test(`${refreshErr?.code || ''} ${refreshErr?.message || ''}`)
+    if (dead) {
+      clearVault()
+      clearFpLogoutLock()
+      removeSupabaseSessionLocally()
+      return { credId: null, vault: false, sessionDead: true, code: refreshErr?.code || 'session_not_found' }
+    }
+    return { credId: null, vault: false, verifyFailed: true, code: refreshErr?.code || 'network' }
+  }
   const salt = crypto.getRandomValues(new Uint8Array(32))
   const { credId, prf } = await webauthnEnroll(user, salt)
   await saveCredId(user.id, credId)
@@ -559,16 +615,14 @@ export async function enrollFingerprint(user) {
     refreshToken: session.refresh_token, email: session.user.email,
   })
   // Sesi bisa berotasi selama pendaftaran (auto-refresh / tab lain):
-  // pastikan brankas memegang token sesi tersimpan yang paling baru.
+  // pastikan brankas memegang token sesi tersimpan yang paling baru —
+  // token tersimpan adalah penerus token terverifikasi di atas.
   for (let i = 0; i < 2; i++) {
     const stored = storedRefreshToken()
     if (!stored) break
-    const { data: { session: now } } = await supabase.auth.getSession().catch(() => ({ data: {} }))
-    if (!now?.refresh_token || now.user.id !== user.id) break
-    if (now.refresh_token === stored) {
-      await resealVault(user.id, now.refresh_token, now.user.email, () => storedRefreshToken() === now.refresh_token).catch(() => false)
-      break
-    }
+    if (stored === session.refresh_token) break
+    const ok = await resealVault(user.id, stored, session.user.email, () => storedRefreshToken() === stored).catch(() => false)
+    if (ok) break
   }
   return { credId, vault: true }
 }

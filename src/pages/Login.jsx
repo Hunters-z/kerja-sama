@@ -149,8 +149,12 @@ export default function Login() {
       if (!u) return setErr('Masuk dulu dengan password, lalu daftarkan fingerprint dari halaman Tim')
       if (isSupabaseMode()) {
         const r = await enrollFingerprint(u)
-        u.credId = r.credId; saveDB(db)
-        setFpMsg(r.vault
+        if (r.credId) { u.credId = r.credId; saveDB(db) }
+        setFpMsg(r.sessionDead
+          ? 'Sesi masuk sudah tidak berlaku di server — masuk lagi dengan kata sandi, lalu daftarkan ulang fingerprint di halaman Tim.'
+          : r.verifyFailed
+          ? 'Sesi belum bisa diverifikasi ke server (gangguan jaringan) — coba lagi sebentar lagi.'
+          : r.vault
           ? 'Fingerprint terdaftar. Sekarang bisa masuk dengan sidik jari juga sesudah keluar.'
           : 'Fingerprint terdaftar untuk verifikasi absen, tapi perangkat ini tidak mendukung kunci sidik jari (PRF) — masuk sesudah keluar tetap memakai kata sandi.')
         return
