@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { loadDB, saveDB } from './db.js'
 import { hashPassword, checkPassword, isHashedPassword } from './crypto.js'
+import { friendlyAuthError, retryAfterSeconds } from './authErrors.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co'
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder'
@@ -29,10 +30,14 @@ const cleanEmail = v => String(v || '').trim().toLowerCase()
 // lewat SELECT biasa. Fungsi hanya mengembalikan email (atau NULL bila
 // username tidak ditemukan / RPC gagal, mis. fungsi belum dibuat di database
 // lama — lihat catatan migrasi di README). Mengembalikan string email atau null.
+// Mengembalikan { email } bila ketemu, { email: null } bila username memang
+// tidak ada / kena throttle, dan { email: null, failed: true } bila RPC-nya
+// sendiri gagal (mis. fungsi belum dibuat di database lama) — kegagalan RPC
+// TIDAK boleh divonis "username tidak ditemukan".
 async function lookupEmailByUsername(username) {
   const { data, error } = await supabase.rpc('lookup_email_by_username', { p_username: String(username || '').trim() })
-  if (error) return null
-  return typeof data === 'string' ? data : null
+  if (error) return { email: null, failed: true }
+  return { email: typeof data === 'string' && data ? data : null }
 }
 
 // Buat baris users (dan tim bila perlu) dari metadata akun Auth — dipanggil
@@ -198,13 +203,21 @@ export async function login(identifier, password) {
     if (!isValidEmail(email)) return { error: 'Masukkan email atau username yang valid' }
   } else {
     if (!rawId) return { error: 'Masukkan email atau username yang valid' }
-    email = await lookupEmailByUsername(rawId)
-    if (!email) return { error: 'Username tidak ditemukan' }
+    const lookup = await lookupEmailByUsername(rawId)
+    if (lookup.failed) return { error: 'Login dengan username sedang gagal di server (pemetaan username ke email tidak menjawab). Masuk memakai EMAIL + kata sandi dulu; admin perlu menjalankan migrasi username di SETUP.md §1b blok 8.', code: 'username_lookup_failed' }
+    email = lookup.email
+    // Baris users baru dibuat saat login pertama SETELAH konfirmasi email,
+    // jadi akun yang belum terkonfirmasi memang belum punya username di
+    // tabel — jangan vonis "tidak ditemukan" tanpa jalan keluar.
+    if (!email) return { error: 'Username tidak ditemukan. Bila baru daftar, akun belum aktif sebelum email dikonfirmasi — masuk memakai EMAIL + kata sandi sesudah klik link konfirmasi, atau kirim ulang email konfirmasi di bawah.', code: 'username_not_found' }
   }
   const { data: auth, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) {
-    if (/email not confirmed/i.test(error.message)) return { error: 'Email belum terkonfirmasi — cek inbox email Anda dan klik link konfirmasi, lalu coba masuk lagi' }
-    return { error: 'Email/username atau kata sandi salah' }
+    // Jangan telan galat server jadi "kata sandi salah": bedakan email
+    // belum terkonfirmasi, kredensial salah, dan rate limit, masing-masing
+    // dengan jalan keluarnya (UI menawarkan kirim ulang untuk yang pertama).
+    const code = error.code || (/email not confirmed/i.test(error.message) ? 'email_not_confirmed' : 'login_failed')
+    return { error: friendlyAuthError(error), code, email }
   }
   if (!auth?.user) return { error: 'Email atau kata sandi salah' }
   // Baris users dicari berdasarkan UID Auth (id = UID Auth). Bila belum ada
@@ -223,7 +236,7 @@ export async function login(identifier, password) {
   if (data.status !== 'active') {
     // Jangan sisakan sesi Auth untuk akun yang belum disetujui admin.
     try { await supabase.auth.signOut() } catch {}
-    return { error: 'Akun masih menunggu persetujuan admin' }
+    return { error: 'Akun sudah terkonfirmasi, tapi masih menunggu persetujuan admin tim — belum bisa masuk sebelum disetujui.', code: 'pending_approval' }
   }
   await setCurrentUser(data)
   return { user: data }
@@ -269,15 +282,16 @@ export async function register({ name, username, email, password, teamId }) {
   // ditangani ensureProfileRow (23505) saat login pertama. Bila RPC gagal
   // (mis. fungsi belum dibuat di database lama), cek ini dilewati begitu saja
   // dan duplikat tetap tertangkap oleh backstop 23505.
-  if (await lookupEmailByUsername(String(username).trim())) return { error: 'Username sudah dipakai' }
+  if ((await lookupEmailByUsername(String(username).trim())).email) return { error: 'Username sudah dipakai' }
   const { data: auth, error: signUpErr } = await supabase.auth.signUp({
     email: clean,
     password,
     options: { emailRedirectTo: window.location.origin + '/', data: { name: String(name || '').trim(), username: String(username).trim(), teamId: String(teamId || '').trim() } },
   })
   if (signUpErr) {
-    if (/already registered|already exists/i.test(signUpErr.message)) return { error: 'Email sudah terdaftar — cek inbox untuk link konfirmasi, atau masuk dengan email + kata sandi' }
-    return { error: signUpErr.message }
+    // Termasuk rate limit email bawaan (2/jam se-project): akun bisa saja
+    // belum terbentuk dan email konfirmasi tidak terkirim — katakan apa adanya.
+    return { error: friendlyAuthError(signUpErr), code: signUpErr.code || 'signup_failed' }
   }
   if (!auth?.user?.id) return { error: 'Pendaftaran gagal — coba lagi' }
   if (auth.session) {
@@ -304,16 +318,10 @@ export async function register({ name, username, email, password, teamId }) {
 // jadi sesi recovery -> halaman /reset-password memakai updateUser untuk
 // kata sandi baru. Pesan sukses selalu generik: Supabase tidak membocorkan
 // apakah email terdaftar (anti-enumerasi), jadi UI pun tidak membedakan.
-// Pesan galat Supabase apa adanya sering berbahasa Inggris teknis
-// ("Failed to fetch") — untuk alur reset, petakan galat jaringan ke pesan
-// Indonesia yang menjelaskan apa yang gagal dan apa yang harus dilakukan.
-function friendlyAuthError(message) {
-  const m = String(message || '')
-  if (/failed to fetch|networkerror|network request failed|load failed/i.test(m)) {
-    return 'Tidak bisa terhubung ke server — periksa koneksi internet, lalu coba lagi'
-  }
-  return m
-}
+// Pesan galat dipetakan friendlyAuthError (authErrors.js): rate limit email
+// bawaan, tunggu 60 detik, alamat tak berwenang, dan galat jaringan semuanya
+// jadi pesan Indonesia yang menyebut penyebab + langkah berikutnya, bukan
+// teks Inggris mentah dan bukan klaim "terkirim" yang belum tentu benar.
 
 export async function requestPasswordReset(email) {
   if (!isSupabaseMode()) return { error: 'Reset kata sandi hanya tersedia di mode Supabase' }
@@ -322,7 +330,7 @@ export async function requestPasswordReset(email) {
   const { error } = await supabase.auth.resetPasswordForEmail(clean, {
     redirectTo: window.location.origin + '/reset-password',
   })
-  if (error) return { error: friendlyAuthError(error.message) }
+  if (error) return { error: friendlyAuthError(error), code: error.code || 'reset_failed', retryAfter: retryAfterSeconds(error) }
   return { ok: true }
 }
 
@@ -331,7 +339,7 @@ export async function resendConfirmation(email) {
   const clean = cleanEmail(email)
   if (!isValidEmail(clean)) return { error: 'Masukkan alamat email yang valid' }
   const { error } = await supabase.auth.resend({ type: 'signup', email: clean, options: { emailRedirectTo: window.location.origin + '/' } })
-  if (error) return { error: friendlyAuthError(error.message) }
+  if (error) return { error: friendlyAuthError(error), code: error.code || 'resend_failed', retryAfter: retryAfterSeconds(error) }
   return { ok: true }
 }
 

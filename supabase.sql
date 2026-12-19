@@ -309,7 +309,16 @@ begin
     end if;
   end if;
   insert into public.username_lookup_log (username_key, ip) values (v_key, v_ip);
-  return (select email from public.users where lower(username) = v_key limit 1);
+  -- Email dari baris users; bila kolom itu kosong (baris dibuat versi lama
+  -- sebelum email terisi), jatuh ke email akun Auth pemilik baris itu
+  -- (users.id = auth.users.id) agar login username tetap jalan.
+  return (
+    select coalesce(nullif(btrim(u.email), ''), au.email)
+    from public.users u
+    left join auth.users au on au.id::text = u.id
+    where lower(u.username) = v_key
+    limit 1
+  );
 end;
 $$;
 grant execute on function public.lookup_email_by_username(text) to anon, authenticated;
@@ -360,9 +369,21 @@ begin
   if v_email is null or v_email = '' then
     return jsonb_build_object('error', 'no_email');
   end if;
-  -- Baris sudah ada (idempotent): kembalikan apa adanya.
+  -- Baris sudah ada (idempotent): kembalikan apa adanya, tapi perbaiki
+  -- kolom email/username yang kosong dari JWT/metadata (baris versi lama
+  -- bisa kosong email-nya sehingga login username gagal memetakan email).
   select * into v_row from public.users where id = v_uid::text;
   if found then
+    begin
+      update public.users
+         set email = coalesce(nullif(btrim(email), ''), v_email),
+             username = coalesce(nullif(btrim(username), ''),
+                                 nullif(btrim(coalesce(p_username, '')), ''))
+       where id = v_uid::text
+       returning * into v_row;
+    exception when unique_violation then
+      select * into v_row from public.users where id = v_uid::text;
+    end;
     return to_jsonb(v_row);
   end if;
   if v_name is null or v_username is null then

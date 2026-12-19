@@ -5,7 +5,8 @@
 2. Klik **SQL Editor** (atau buka dashboard → Database → New Query).
 3. Copy isi file `supabase.sql` di repo ini, paste, lalu Run (membuat 10 tabel + policy RLS + fungsi RPC). Bila tabel sudah dibuat dengan `supabase.sql` versi lama, jalankan migrasi di §1b di bawah (jangan jalankan seluruh file dari awal — `create table` akan gagal karena tabel sudah ada).
 4. **Biarkan "Confirm email" AKTIF** (default di Authentication → Providers → Email). Setelah daftar, klik link konfirmasi di inbox, lalu masuk dengan email atau username + kata sandi.
-5. **Atur URL di Authentication → URL Configuration**: Site URL = `https://kerja-sama.vercel.app`, lalu tambahkan ke Redirect URLs: `https://kerja-sama.vercel.app/**`. Tanpa ini, link konfirmasi dan link reset kata sandi (tujuan `/reset-password`) malah mengarah ke localhost.
+5. **Email konfirmasi tidak datang?** Cek folder spam/promosi dulu. Layanan email bawaan Supabase hanya mengirim 2 email/jam untuk seluruh project dan hanya ke alamat anggota tim project; satu alamat juga hanya boleh meminta email yang sama sekali per 60 detik. Untuk pemakaian nyata pasang SMTP sendiri di Authentication → SMTP Settings, lalu naikkan batas kirim di Authentication → Rate Limits.
+6. **Atur URL di Authentication → URL Configuration**: Site URL = `https://kerja-sama.vercel.app`, lalu tambahkan ke Redirect URLs: `https://kerja-sama.vercel.app/**`. Tanpa ini, link konfirmasi dan link reset kata sandi (tujuan `/reset-password`) malah mengarah ke localhost.
 
 ## 1b. Migrasi — database sudah dibuat dengan supabase.sql versi lama
 
@@ -121,6 +122,21 @@ create unique index if not exists users_username_lower_idx on users (lower(usern
 --    c. TIDAK ada perubahan tipe kolom: users.id tetap text; RPC
 --       register_member/admin_update_member/admin_remove_member/
 --       set_own_cred_id tidak berubah perilakunya.
+```
+
+```sql
+-- 8. Migrasi 2026-12-19 (login username gagal walau login email jalan —
+--    baris users lama bisa kosong kolom email-nya sehingga RPC
+--    lookup_email_by_username mengembalikan NULL):
+--    Jalankan file SQL satu-tempel yang menyertai perbaikan ini, atau:
+--    a. Backfill email kosong dari akun Auth:
+--       update public.users u set email = au.email from auth.users au
+--        where au.id::text = u.id and (u.email is null or btrim(u.email) = '');
+--    b. CREATE OR REPLACE lookup_email_by_username + register_member dari
+--       supabase.sql terbaru (§1.2d/§1.2e) beserta grant-nya — lookup kini
+--       jatuh ke auth.users.email bila users.email kosong, register_member
+--       memperbaiki email/username kosong saat login pertama.
+--    Aman diulang, tidak menghapus data.
 ```
 
 ## 1c. Bersihkan data demo lama (bila database dibuat dengan supabase.sql versi lama)
