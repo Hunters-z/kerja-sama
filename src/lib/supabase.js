@@ -201,6 +201,9 @@ async function revokeSessionUnlessVault(uid) {
 }
 
 const FP_LOGOUT_KEY = 'kerja_fp_logout_v1'
+// Login sidik jari yang sedang menukar token brankas: selama ini handler
+// TOKEN_REFRESHED tidak boleh menerapkan kunci logout (lihat di bawah).
+let fpLoginInProgress = false
 function setFpLogoutLock(uid) {
   try { localStorage.setItem(FP_LOGOUT_KEY, JSON.stringify({ uid, ts: Date.now() })) } catch {}
 }
@@ -238,7 +241,17 @@ if (isSupabaseMode()) {
       // Token hasil rotasi selalu penerus token brankas: segel walau sesi
       // tersimpan sudah dihapus logout (siaran tab lain bisa tiba belakangan).
       resealVault(session.user.id, session.refresh_token, session.user.email).catch(() => {})
-      if (fpLogoutLock()?.uid === session.user.id) applyFpLogoutLock()
+      // Kunci logout hanya untuk rotasi dari tab lain sesudah logout.
+      // Login sidik jari sendiri menukar token brankas lewat
+      // refreshSession(): auth-js menyimpan sesi baru lalu menyiarkan
+      // TOKEN_REFRESHED SEBELUM refreshSession() kembali. Bila kunci
+      // diterapkan di siaran itu, sesi yang baru disimpan terhapus lagi,
+      // query users berikutnya berjalan anonim, RLS mengembalikan []
+      // dan login divonis "Akun tidak ditemukan" — padahal kata sandi
+      // bisa masuk dan daftar ulang tidak mengubah apa pun (lingkaran
+      // yang dilaporkan paduka 20 Des 2026). fingerprintLogin melepas
+      // kunci + memasang fpLoginInProgress sebelum menukar token.
+      if (!fpLoginInProgress && fpLogoutLock()?.uid === session.user.id) applyFpLogoutLock()
     }
     if (event === 'SIGNED_IN' && session?.user && session.refresh_token) {
       // SIGNED_IN bisa siaran basi dari tab lain (sesi lama yang tokennya
@@ -648,6 +661,14 @@ export async function fingerprintLogin() {
   // terpakai di server — percobaan berikutnya lalu ditolak already_used.
   try { supabase.auth.stopAutoRefresh() } catch {}
   removeSupabaseSessionLocally()
+  // Lepas kunci logout SEBELUM menukar token (bukan sesudah): siaran
+  // TOKEN_REFRESHED dari penukaran ini tiba sebelum refreshSession()
+  // kembali, dan handler-nya menerapkan kunci logout dengan menghapus
+  // sesi yang baru disimpan (lihat handler di atas). fpLoginInProgress
+  // jadi pengaman kedua selama penukaran berlangsung. Bila sidik jari
+  // dibatalkan sebelum titik ini, kunci tetap terpasang.
+  clearFpLogoutLock()
+  fpLoginInProgress = true
   const vaultAgeMin = vault.updatedAt ? Math.max(0, Math.round((Date.now() - vault.updatedAt) / 60000)) : null
   const diag = e => {
     const code = e?.code || e?.name || 'unknown'
@@ -656,6 +677,7 @@ export async function fingerprintLogin() {
     return { code, suffix: ` (kode: ${code}${http}${age})` }
   }
   const { data, error } = await supabase.auth.refreshSession({ refresh_token: payload.refreshToken })
+    .finally(() => { fpLoginInProgress = false })
   if (error) {
     // Bedakan token memang mati vs gangguan sesaat: hanya token yang
     // ditolak server (400/401/403, invalid_grant — mis. kata sandi
@@ -690,7 +712,7 @@ export async function fingerprintLogin() {
   // Token berotasi sesudah dipakai: segel ulang token terbaru.
   await resealVault(vault.uid, data.session.refresh_token, data.session.user.email).catch(() => false)
   const { data: rows, error: rowErr } = await supabase.from('users').select('*').eq('id', vault.uid).limit(1)
-  const row = (rows || [])[0]
+  let row = (rows || [])[0]
   if (rowErr) {
     // Sesi Auth sudah terbentuk tapi profil gagal dibaca (gangguan
     // sesaat): hapus sesi dari browser saja, brankas yang baru disegel
@@ -700,14 +722,27 @@ export async function fingerprintLogin() {
     return { error: 'Login sidik jari gagal membaca akun — coba lagi sebentar lagi' }
   }
   if (!row) {
-    clearVault()
-    try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
-    return { error: 'Akun tidak ditemukan — masuk dengan kata sandi' }
+    // Sama seperti login kata sandi: baris users yang belum ada dibuat
+    // dari metadata Auth, dan baris lama yang disembunyikan RLS dari
+    // SELECT (mis. team_id kosong) dikembalikan apa adanya oleh RPC
+    // register_member (SECURITY DEFINER, idempotent). Tanpa langkah ini
+    // akun yang bisa masuk kata sandi tetap divonis "tidak ditemukan"
+    // lewat sidik jari. Kegagalan RPC (jaringan/server) TIDAK
+    // menghancurkan brankas: token hasil rotasi sudah disegel ulang dan
+    // masih sah untuk percobaan berikutnya.
+    const done = await ensureProfileRow(data.session.user)
+    if (done.error) {
+      removeSupabaseSessionLocally()
+      forgetVaultKey(vault.uid)
+      return { error: 'Login sidik jari gagal membaca akun (' + done.error + ') — masuk dengan kata sandi, atau coba lagi sebentar lagi', code: 'profile_lookup_failed' }
+    }
+    row = done.user
   }
   if (row.status !== 'active') {
     // Akun belum disetujui: cabut sesi + hapus brankas, jangan sisakan
     // token berotasi yang sudah dicabut di dalam brankas.
     clearVault()
+    clearFpLogoutLock()
     try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
     return { error: 'Akun masih menunggu persetujuan admin' }
   }
