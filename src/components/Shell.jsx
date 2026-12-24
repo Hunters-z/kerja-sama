@@ -4,8 +4,9 @@ import { fmtDate, roleLabel } from '@/lib/format.js'
 import { teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { logout as sbLogout, isSupabaseMode, fingerprintLockNeeded, lockFingerprintVault, disableFingerprintVault } from '@/lib/supabase'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { AngkaMenghitung, BilahProgres } from '@/components/animasi.jsx'
+import { useScrollHalus } from '@/components/AnimasiHalus.jsx'
 import { initialDark, applyTheme } from '@/lib/theme.js'
 import {
   Home, CalendarDays, ListChecks, FileText, Users, Megaphone, Clock, Package,
@@ -58,6 +59,8 @@ export default function Shell() {
   const [quickBucket, setQuickBucket] = useState('today')
   const [quickOpen, setQuickOpen] = useState(false)
   const searchRef = useRef(null)
+  const mainRef = useRef(null)
+  useScrollHalus(mainRef, loc.pathname)
   const [, force] = useState(0)
   const [toast, setToast] = useState('')
 
@@ -241,7 +244,7 @@ export default function Shell() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto pb-44 lg:pb-28"><motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}><Outlet/></motion.div></main>
+        <main ref={mainRef} className="flex-1 overflow-y-auto pb-44 lg:pb-28"><motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}><Outlet/></motion.div></main>
 
         {/* Quick capture: icon kecil yang melebar jadi text field */}
         <div className="fixed bottom-[4.75rem] lg:bottom-6 left-0 right-0 z-20 px-3 sm:px-6 pointer-events-none">

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { animate, motion, useReducedMotion } from 'framer-motion'
+import { animate, motion, useReducedMotion } from 'motion/react'
 
 // Animasi pilihan paduka (18 Des 2026): angka statistik menghitung,
 // skeleton berkilau saat memuat, kartu muncul bergantian (stagger).
-// Semua ringan: satu helper bersama, tanpa paket baru (framer-motion
-// sudah terpasang untuk transisi halaman), dan menghormati
+// Semua ringan: satu helper bersama memakai Motion (paket `motion`,
+// import dari 'motion/react'), dan menghormati
 // prefers-reduced-motion — angka langsung final, bilah tanpa gerak,
 // kilau skeleton mati (CSS), stagger tinggal fade singkat lewat
 // MotionConfig reducedMotion="user" di Shell.

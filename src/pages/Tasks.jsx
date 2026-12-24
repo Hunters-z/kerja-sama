@@ -10,7 +10,7 @@ import { taskPct } from '@/lib/progress.js'
 import { showToast } from '@/lib/toast.js'
 import { fmtDate, fmtDeadline } from '@/lib/format.js'
 import { X, Plus, Pin, Trash2, CalendarDays } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { motion } from 'motion/react'
 import { AngkaMenghitung, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 
 const COLS = ['To Do','On Progress','Review','Done']
@@ -110,7 +110,7 @@ export default function Tasks() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-4">
       {/* Header & view switch */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-hairline">
+      <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-hairline">
         <div>
           <h1 className="text-xl font-semibold text-ink">Tugas dan tenggat</h1>
           <p className="text-xs text-inksoft">Daftar fokus per tenggat, tabel, atau papan kanban.</p>

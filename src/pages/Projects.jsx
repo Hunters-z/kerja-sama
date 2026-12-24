@@ -3,7 +3,7 @@ import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtDate } from '@/lib/format.js'
 import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Plus, CalendarDays, ListChecks } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { motion } from 'motion/react'
 import { AngkaMenghitung, BilahProgres, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 
 export default function Projects() {
@@ -39,7 +39,7 @@ export default function Projects() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline">
+      <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5 shadow-hairline">
         <div>
           <h1 className="text-xl font-semibold text-ink">Proyek dan progres</h1>
           <p className="text-[13px] text-inksoft mt-0.5">Persen di halaman ini sama rumusnya dengan dashboard dan sidebar.</p>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'motion/react'
 import { supabase, getCurrentUser, repairDemoAssignees, isSupabaseMode } from '@/lib/supabase'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
 import { fmtDeadline } from '@/lib/format.js'
@@ -186,7 +186,7 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-10 sm:px-6 lg:px-8 lg:pb-12 space-y-6">
       {/* Kepala halaman: konteks, bukan sapaan */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div data-reveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs text-dim mb-1">{dateStr}</p>
           <h1 className="text-2xl font-semibold text-ink">Fokus hari ini</h1>
@@ -205,7 +205,7 @@ export default function Dashboard() {
       </div>
 
       {/* Papan Fokus hari ini: satu blok utama yang membawa warna */}
-      <Card className="overflow-hidden">
+      <Card data-reveal className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <span className="text-sm font-semibold text-ink">Papan hari ini</span>
         </div>
