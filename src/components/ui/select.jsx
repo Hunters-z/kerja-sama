@@ -21,7 +21,7 @@ SelectTrigger.displayName = "SelectTrigger"
 
 const SelectContent = React.forwardRef(({ className, children, position = "popper", ...props }, ref) => (
   <SelectPrimitive.Portal>
-    <SelectPrimitive.Content ref={ref} position={position} className={cn(
+    <SelectPrimitive.Content ref={ref} position={position} style={{ transformOrigin: 'var(--radix-select-content-transform-origin)' }} className={cn(
       "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-lg border border-line bg-card text-ink shadow-pop animate-pop-in",
       position === "popper" && "w-full min-w-[var(--radix-select-trigger-width)]",
       className

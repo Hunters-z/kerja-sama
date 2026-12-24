@@ -39,6 +39,7 @@ export default function Team() {
   // RPC memeriksa pemanggil adalah admin AKTIF dari tim yang sama. Bila RPC
   // gagal (mis. bukan admin), tampilkan pesan dan JANGAN ubah state optimistis.
   const approve = async id => {
+    if (user.role !== 'admin') { setMsg('Hanya admin tim yang bisa menyetujui anggota.'); return }
     if (sbMode) {
       const { data, error } = await supabase.rpc('admin_update_member', { p_member_id: id, p_status: 'active', p_role: null })
       if (error || data?.error) {
@@ -48,9 +49,11 @@ export default function Team() {
       }
       setSbMembers(ms => (ms || []).map(u => u.id === id ? { ...u, status: 'active' } : u))
     }
-    refresh({...db, users:db.users.map(u=>u.id===id?{...u,status:'active'}:u)})
+    refresh({...db, users:db.users.map(u=>u.id===id&&u.teamId===user.teamId?{...u,status:'active'}:u)})
   }
   const reject = async id => {
+    if (user.role !== 'admin') { setMsg('Hanya admin tim yang bisa menolak anggota.'); return }
+    if (id === user.id) { setMsg('Tidak bisa menolak akun sendiri.'); return }
     if (sbMode) {
       const { data, error } = await supabase.rpc('admin_remove_member', { p_member_id: id })
       if (error || data?.error) {
@@ -60,7 +63,7 @@ export default function Team() {
       }
       setSbMembers(ms => (ms || []).filter(u => u.id !== id))
     }
-    refresh({...db, users:db.users.filter(u=>u.id!==id)})
+    refresh({...db, users:db.users.filter(u=>!(u.id===id&&u.teamId===user.teamId))})
   }
   const doEnroll = async () => {
     try {
@@ -102,7 +105,7 @@ export default function Team() {
         <h3 className="font-semibold text-sm mb-3">Anggota ({members.filter(m=>m.status==='active').length} aktif)</h3>
         {members.map(m=>(
           <div key={m.id} className="flex items-center gap-3 py-2 border-b border-line last:border-0 text-sm">
-            <div className="w-9 h-9 rounded-full bg-ink text-surface grid place-items-center text-xs font-semibold">{m.name.slice(0,2).toUpperCase()}</div>
+            <div className="w-9 h-9 rounded-full bg-ink text-surface grid place-items-center text-xs font-semibold">{String(m.name||'?').slice(0,2).toUpperCase()}</div>
             <div><b>{m.name}</b><div className="text-xs text-inksoft">@{m.username} · {roleLabel(m.role)}</div></div>
             <div className="ml-auto flex gap-2">
               {m.status==='pending' ? <>
@@ -112,7 +115,7 @@ export default function Team() {
                   <Button onClick={()=>reject(m.id)} size="sm" className="h-8 rounded-lg px-3 text-xs border border-red/40 bg-red-soft text-red hover:bg-red-soft shadow-none">Tolak</Button>
                 </>}
               </> : <>
-                {m.credId && <Badge>Fingerprint</Badge>}
+                {(m.credId || m.cred_id) && <Badge>Fingerprint</Badge>}
               </>}
             </div>
           </div>

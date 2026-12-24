@@ -68,13 +68,13 @@ export default function AttendanceMod() {
           const id = 'a' + Date.now()
           const r = await recordAttendanceCheckIn({ id, teamId: user.teamId, userId: user.id, method })
           if (r?.error) { setErr('Gagal menyimpan absen online: ' + r.error); setBusy(false); return }
-          setAtt(prev => [{ userId: user.id, in: Date.now(), out: null, methodIn: method, methodOut: null, _attId: id }, ...prev])
+          setAtt(prev => [r.row || { userId: user.id, in: Date.now(), out: null, methodIn: method, methodOut: null, _attId: id }, ...prev])
         } else if (!mine.out) {
           if (!mine._attId) { setErr('Record absen online ini tidak punya id — muat ulang halaman'); setBusy(false); return }
           const r = await recordAttendanceCheckOut(mine._attId, method)
           if (r?.error) { setErr('Gagal menyimpan absen online: ' + r.error); setBusy(false); return }
           const now = Date.now()
-          setAtt(prev => prev.map(a => a === mine ? { ...a, out: now, methodOut: method } : a))
+          setAtt(prev => prev.map(a => a === mine ? (r.row || { ...a, out: now, methodOut: method }) : a))
         } else return
       } catch (e) { setErr('Gagal menyimpan absen online: ' + (e.message || e.name)); setBusy(false); return }
       setVerifying(false); setPw(''); setErr(''); setBusy(false)

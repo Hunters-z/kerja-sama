@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs.jsx'
 import { Fingerprint, Moon, Sun } from 'lucide-react'
-import { initialDark, applyTheme } from '@/lib/theme.js'
+import { initialDark, applyThemeCircular } from '@/lib/theme.js'
+import { flushSync } from 'react-dom'
 
 export default function Login() {
   const [form, setForm] = useState({username:'', email:'', password:'', name:'', teamId:'', identifier:''})
@@ -18,6 +19,7 @@ export default function Login() {
   const [view, setView] = useState('auth') // auth | forgot | resend
   const [resetEmail, setResetEmail] = useState('')
   const [resetBusy, setResetBusy] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
   const [errCode, setErrCode] = useState('')
   const [needConfirm, setNeedConfirm] = useState(false)
   // Cooldown kirim email 60 detik (batas Supabase per alamat): tombol mati
@@ -46,7 +48,7 @@ export default function Login() {
     setView(v)
   }
   const [dark, setDark] = useState(initialDark)
-  const toggleDark = () => { const next = !dark; setDark(next); applyTheme(next) }
+  const toggleDark = e => { const next = !dark; applyThemeCircular(next, e, () => flushSync(() => setDark(next))) }
   const nav = useNavigate()
   const go = () => nav('/')
   // Mode Supabase (URL asli terpasang) -> autentikasi lewat Supabase Auth
@@ -59,6 +61,11 @@ export default function Login() {
 
   const doLogin = async e => {
     e.preventDefault()
+    if (authBusy) return
+    setAuthBusy(true)
+    try { return await doLoginInner() } finally { setAuthBusy(false) }
+  }
+  const doLoginInner = async () => {
     setErr(''); setErrCode(''); setInfo(''); setNeedConfirm(false)
     const r = await login(sbMode ? form.identifier : form.username, form.password)
     if (r.error) {
@@ -71,6 +78,11 @@ export default function Login() {
   }
   const doRegister = async e => {
     e.preventDefault()
+    if (authBusy) return
+    setAuthBusy(true)
+    try { return await doRegisterInner() } finally { setAuthBusy(false) }
+  }
+  const doRegisterInner = async () => {
     setErr(''); setErrCode(''); setInfo(''); setNeedConfirm(false)
     if (!form.name || !form.username || !form.password || (sbMode && !form.email)) return setErr('Lengkapi semua kolom')
     const r = await register(form)
@@ -236,7 +248,7 @@ export default function Login() {
                   <Field label="Username" value={form.username} onChange={v=>setForm({...form,username:v})}/>
                 )}
                 <Field label="Kata sandi" type="password" value={form.password} onChange={v=>setForm({...form,password:v})}/>
-                <Button type="submit" className="w-full h-12">Masuk</Button>
+                <Button type="submit" className="w-full h-12" disabled={authBusy}>{authBusy ? 'Memproses…' : 'Masuk'}</Button>
                 {sbMode && (
                   <div className="pt-1 space-y-1">
                     <button type="button" onClick={() => openEmailView('forgot')} className="w-full text-xs text-inksoft hover:text-ink font-medium py-1">Lupa kata sandi?</button>
@@ -252,7 +264,7 @@ export default function Login() {
                 {sbMode && <Field label="Email (untuk konfirmasi)" type="email" value={form.email} onChange={v=>setForm({...form,email:v})}/>}
                 <Field label="Kata sandi" type="password" value={form.password} onChange={v=>setForm({...form,password:v})}/>
                 <Field label="ID tim (kosongkan untuk buat tim baru)" value={form.teamId} onChange={v=>setForm({...form,teamId:v})}/>
-                <Button type="submit" className="w-full h-12">Daftar</Button>
+                <Button type="submit" className="w-full h-12" disabled={authBusy}>{authBusy ? 'Memproses…' : 'Daftar'}</Button>
               </form>
             </TabsContent>
           </Tabs>

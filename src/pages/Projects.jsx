@@ -3,6 +3,7 @@ import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtDate } from '@/lib/format.js'
 import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Plus, CalendarDays, ListChecks } from 'lucide-react'
+import { showToast } from '@/lib/toast.js'
 import { motion } from 'motion/react'
 import { AngkaMenghitung, BilahProgres, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 
@@ -25,14 +26,19 @@ export default function Projects() {
 
   const addProject = e => {
     e.preventDefault(); if (!form.name.trim()) return
+    // Tugas menunjuk proyek lewat NAMA: nama ganda (atau "Operasional")
+    // membuat progres/hapus proyek tercampur antarproyek.
+    if (form.name.trim().toLowerCase() === 'operasional' || projects.some(p => p.name.toLowerCase() === form.name.trim().toLowerCase())) {
+      showToast('Nama proyek sudah dipakai di tim ini — pakai nama lain.'); return
+    }
     const next = { ...db, projects:[...(db.projects||[]), { id:'p'+Date.now(), teamId:user.teamId, name:form.name.trim(), description:form.description, deadline:form.deadline }] }
     logAct(next, {name:user.name, teamId:user.teamId}, 'membuat proyek "'+form.name.trim()+'"', 'folder-plus')
     persist(next); setModal(false); setForm({ name:'', description:'', deadline:'' })
   }
   const delProject = p => {
     if (!confirm('Hapus proyek "'+p.name+'"? Tugas di dalamnya menjadi Operasional.')) return
-    const next = { ...db, projects: db.projects.filter(x=>x.id!==p.id),
-      tasks: db.tasks.map(t=>(t.project||'')===p.name?{...t,project:'Operasional'}:t) }
+    const next = { ...db, projects: db.projects.filter(x=>!(x.id===p.id && x.teamId===user.teamId)),
+      tasks: db.tasks.map(t=>(t.teamId===user.teamId && (t.project||'')===p.name)?{...t,project:'Operasional'}:t) }
     logAct(next, {name:user.name, teamId:user.teamId}, 'menghapus proyek "'+p.name+'"', 'trash-2')
     persist(next)
   }
@@ -107,8 +113,8 @@ export default function Projects() {
       </motion.div>
 
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-        <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={addProject} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
+        <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30 animate-overlay-in"/>
+        <form onSubmit={addProject} className="dari-tombol relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
           <h3 className="text-sm font-semibold text-ink">Proyek baru</h3>
           <input required autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Nama proyek..." className="field !text-sm font-medium"/>
           <textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})} rows={2} placeholder="Deskripsi singkat..." className="field"/>

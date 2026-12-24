@@ -10,10 +10,11 @@ export default function ExpensesMod() {
   const user = currentUser()
   const [form, setForm] = useState({desc:'', amount:''})
   const items = db.expenses.filter(x=>x.teamId===user.teamId)
-  const total = items.reduce((s,x)=>s+x.amount,0)
+  const total = items.reduce((s,x)=>s+(+x.amount||0),0)
   const add = e => {
     e.preventDefault()
-    const next = {...db, expenses:[{id:'x'+Date.now(), teamId:user.teamId, userId:user.id, ...form, amount:+form.amount, at:new Date().toISOString()}, ...db.expenses]}
+    if (!form.desc.trim() || !Number.isFinite(+form.amount) || +form.amount <= 0) return
+    const next = {...db, expenses:[{id:'x'+Date.now(), teamId:user.teamId, userId:user.id, desc:form.desc.trim(), amount:+form.amount, at:new Date().toISOString()}, ...db.expenses]}
     saveDB(next); setDb(next); setForm({desc:'', amount:''})
   }
   return (
@@ -23,7 +24,7 @@ export default function ExpensesMod() {
         <div className="flex flex-col gap-1"><Label>Keterangan</Label>
           <Input required value={form.desc} onChange={e=>setForm({...form,desc:e.target.value})} className="w-56" placeholder="mis. BBM survey"/></div>
         <div className="flex flex-col gap-1"><Label>Jumlah (Rp)</Label>
-          <Input required type="number" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} className="w-32"/></div>
+          <Input required type="number" min="1" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} className="w-32"/></div>
         <Button type="submit">Catat</Button>
       </form>
       <Card className="p-5">

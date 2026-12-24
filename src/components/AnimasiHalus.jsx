@@ -3,7 +3,8 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
 
-// GSAP + Lenis (24 Des 2026): scroll halus di area konten Shell
+// GSAP + Lenis (24 Des 2026, diselaraskan motion premium): reveal
+// 300ms ease-out (power3.out), scroll halus di area konten Shell
 // (<main> yang scroll internal, bukan jendela) dan reveal sekali
 // jalan untuk elemen [data-reveal]. Motion (paket `motion`) tetap
 // menangani transisi halaman/stagger/angka di animasi.jsx.
@@ -56,9 +57,9 @@ export function useScrollHalus(refMain, pathname) {
         .forEach(el => {
           el.setAttribute('data-reveal-siap', '')
           tween.push({ el, t: gsap.fromTo(el,
-            { opacity: 0, y: 16 },
+            { opacity: 0, y: 12 },
             {
-              opacity: 1, y: 0, duration: 0.6, ease: 'power2.out',
+              opacity: 1, y: 0, duration: 0.3, ease: 'power3.out',
               clearProps: 'transform,opacity',
               scrollTrigger: {
                 trigger: el, scroller: wrapper, start: 'top 92%', once: true,

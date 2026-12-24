@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { supabase, getCurrentUser, repairDemoAssignees, isSupabaseMode } from '@/lib/supabase'
 import { loadDB, saveDB, currentUser } from '@/lib/db.js'
-import { fmtDeadline } from '@/lib/format.js'
+import { fmtDeadline, isoLocalDate } from '@/lib/format.js'
+import { showToast } from '@/lib/toast.js'
 import { taskPct, teamPct, PROGRES_JELAS } from '@/lib/progress.js'
 import { Card } from '@/components/ui/card.jsx'
-import { AngkaMenghitung, BilahProgres, PapanSkeleton, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
+import { AngkaMenghitung, BilahProgres, PapanSkeleton, wadahBergantian, itemBergantian, EASE_KELUAR, DURASI, SKALA_TEKAN, PEGAS_TOMBOL } from '@/components/animasi.jsx'
 import { ArrowRight, BellRing, Vote, FolderKanban, FileText, FilePlus, Pin, Users, PlusCircle, Clock } from 'lucide-react'
 
 // Signature: cap status gaya stempel karet — mono kecil berbingkai tipis, hanya untuk status.
@@ -35,13 +36,14 @@ export default function Dashboard() {
   const [users, setUsers] = useState([])
   const [teams, setTeams] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadErr, setLoadErr] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteText, setNoteText] = useState('')
   const supabaseMode = isSupabaseMode()
 
   useEffect(() => {
     async function loadSupabase(u) {
-      const [{ data: t }, { data: pjs }, { data: dcs }, { data: pls }, { data: us }, { data: tms }] = await Promise.all([
+      const hasil = await Promise.all([
         supabase.from('tasks').select('*').eq('team_id', u.team_id),
         supabase.from('projects').select('*').eq('team_id', u.team_id),
         supabase.from('docs').select('*').eq('team_id', u.team_id),
@@ -49,6 +51,9 @@ export default function Dashboard() {
         supabase.from('users').select('*').eq('team_id', u.team_id),
         supabase.from('teams').select('*').eq('id', u.team_id),
       ])
+      const gagal = hasil.find(r => r.error)
+      if (gagal) setLoadErr('Sebagian data gagal dimuat dari server: ' + gagal.error.message + ' — papan di bawah bisa tidak lengkap, muat ulang halaman.')
+      const [t, pjs, dcs, pls, us, tms] = hasil.map(r => r.data)
       return { t: t || [], pjs: pjs || [], dcs: dcs || [], pls: pls || [], us: us || [], tms: tms || [] }
     }
     function applyData(d) {
@@ -111,7 +116,7 @@ export default function Dashboard() {
 
   if (loading) return <PapanSkeleton />
 
-  const saveNote = e => {
+  const saveNote = async e => {
     e.preventDefault()
     if (!noteText.trim()) return
     const isPlaceholder = !supabaseMode
@@ -122,10 +127,16 @@ export default function Dashboard() {
     if (isPlaceholder) {
       const db = loadDB()
       db.docs = [doc, ...(db.docs || [])]
-      localStorage.setItem('zona_kerja_db_v1', JSON.stringify(db))
+      if (!saveDB(db)) { showToast('Catatan gagal disimpan — penyimpanan browser penuh.'); return }
       setDocs(d => [doc, ...d])
     } else {
-      supabase.from('docs').insert([doc]).then(() => setDocs(d => [doc, ...d]))
+      // Kolom tabel docs hanya id/team_id/title/category/pic/blocks:
+      // mengirim teamId/content/updatedAt/at membuat PostgREST menolak
+      // insert (kolom tidak dikenal) dan catatan hilang saat dimuat ulang.
+      const row = { id: doc.id, team_id: doc.team_id, title: doc.title, category: doc.category, pic: doc.pic, blocks: doc.blocks }
+      const { error } = await supabase.from('docs').insert([row])
+      if (error) { showToast('Catatan gagal disimpan ke server: ' + error.message); return }
+      setDocs(d => [doc, ...d])
     }
     setNoteText(''); setNoteOpen(false)
   }
@@ -133,9 +144,10 @@ export default function Dashboard() {
   // Tunda tenggat tugas: Besok (+1 hari) / +3 Hari. Menulis balik ke sumber
   // data yang sama dengan yang dibaca (Supabase di mode Supabase, localDB bila tidak).
   const bumpDeadline = async (t, days) => {
-    const d = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10)
+    const d = isoLocalDate(days)
     if (supabaseMode) {
-      await supabase.from('tasks').update({ deadline: d }).eq('id', t.id)
+      const { error } = await supabase.from('tasks').update({ deadline: d }).eq('id', t.id)
+      if (error) { showToast('Tenggat gagal diubah di server: ' + error.message); return }
     } else {
       const db = loadDB()
       db.tasks = db.tasks.map(x => x.id === t.id ? { ...x, deadline: d } : x)
@@ -157,7 +169,7 @@ export default function Dashboard() {
           </p>
           <button
             onClick={() => navigate('/login')}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-ink hover:opacity-90 text-surface text-sm font-medium transition-colors duration-150"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-ink hover:opacity-90 text-surface text-sm font-medium transition-colors duration-200"
           >
             <PlusCircle className="w-4 h-4" strokeWidth={2} />
             Masuk
@@ -167,10 +179,10 @@ export default function Dashboard() {
     )
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = isoLocalDate()
   const team = teams.find(t => t.id === user.team_id) || null
   const due = tasks.filter(t => t.deadline && t.deadline <= today && t.status !== 'Done')
-  const upcoming = tasks.filter(t => t.deadline && t.deadline > today && t.deadline <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) && t.status !== 'Done')
+  const upcoming = tasks.filter(t => t.deadline && t.deadline > today && t.deadline <= isoLocalDate(7) && t.status !== 'Done')
   const pinned = tasks.filter(t => t.pinned && t.status !== 'Done')
   const done = tasks.filter(t => t.status === 'Done').length
   const overall = teamPct(tasks)
@@ -178,13 +190,14 @@ export default function Dashboard() {
   const nameOf = id => users.find(u => u.id === id)?.name || 'Belum ada PIC'
 
   // Prioritize active reminders (due/upcoming) & highlight main focus
-  const focusTask = tasks.find(t => t.status === 'On Progress' && t.priority === 'Tinggi') || tasks.find(t => t.status === 'On Progress') || tasks[0]
+  const focusTask = tasks.find(t => t.status === 'On Progress' && t.priority === 'Tinggi') || tasks.find(t => t.status === 'On Progress') || tasks.find(t => t.status !== 'Done')
   const activeReminderList = tasks.filter(t => t.status !== 'Done' && (!focusTask || t.id !== focusTask.id))
     .sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1)
     .slice(0, 5)
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-10 sm:px-6 lg:px-8 lg:pb-12 space-y-6">
+      {loadErr && <p role="alert" className="rounded-xl border border-red/30 bg-red-soft px-4 py-3 text-[13px] font-medium text-red">{loadErr}</p>}
       {/* Kepala halaman: konteks, bukan sapaan */}
       <div data-reveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -195,10 +208,10 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button onClick={() => navigate('/proyek')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors duration-150">
+          <button onClick={() => navigate('/proyek')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors duration-200">
             <FolderKanban className="h-4 w-4 text-inksoft" strokeWidth={1.5} />Proyek
           </button>
-          <button onClick={() => navigate('/dokumen?new=1')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors duration-150">
+          <button onClick={() => navigate('/dokumen?new=1')} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors duration-200">
             <FileText className="h-4 w-4 text-inksoft" strokeWidth={1.5} />Catatan baru
           </button>
         </div>
@@ -214,7 +227,7 @@ export default function Dashboard() {
             <p className="text-sm font-semibold text-ink">Belum ada tugas di tim ini</p>
             <p className="mt-1 text-[13px] text-inksoft">Mulai dengan membuat tugas pertama untuk tim ini.</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button onClick={() => navigate('/tugas?new=1')} className="rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-surface hover:opacity-90 transition-colors duration-150">Buat tugas pertama</button>
+              <button onClick={() => navigate('/tugas?new=1')} className="rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-surface hover:opacity-90 transition-colors duration-200">Buat tugas pertama</button>
             </div>
           </div>
         ) : (
@@ -269,7 +282,7 @@ export default function Dashboard() {
             </div>
             <motion.div className="divide-y divide-line" variants={wadahBergantian} initial="hidden" animate="show">
             {activeReminderList.map(t => (
-              <motion.div key={t.id} variants={itemBergantian} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-canvas transition-colors duration-150 cursor-default">
+              <motion.div key={t.id} variants={itemBergantian} className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-canvas transition-colors duration-200 cursor-default">
                 <div className="flex items-start gap-3 min-w-0">
                   <div className={'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ' + (t.pinned ? 'bg-ink border-ink text-surface' : 'border-line')}>
                     {t.pinned && <Pin className="h-2.5 w-2.5" strokeWidth={2} />}
@@ -291,8 +304,8 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
                   {t.deadline && t.deadline <= today && <>
-                  <button onClick={() => bumpDeadline(t, 1)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-150 cursor-pointer">Besok</button>
-                  <button onClick={() => bumpDeadline(t, 3)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-150 cursor-pointer">+3 hari</button>
+                  <button onClick={() => bumpDeadline(t, 1)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-200 cursor-pointer">Besok</button>
+                  <button onClick={() => bumpDeadline(t, 3)} className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:border-dim/50 hover:text-ink transition-colors duration-200 cursor-pointer">+3 hari</button>
                   </>}
                   <StatusPill s={t.status} />
                 </div>
@@ -311,7 +324,7 @@ export default function Dashboard() {
             </div>
             <motion.div className="space-y-2" variants={wadahBergantian} initial="hidden" animate="show">
               {docs.slice(0, 4).map(d => (
-                <motion.div key={d.id} variants={itemBergantian} className="flex w-full items-center justify-between rounded-lg border border-line bg-canvas p-3 text-left hover:border-dim/50 transition-colors duration-150 cursor-default">
+                <motion.button type="button" key={d.id} variants={itemBergantian} onClick={() => navigate('/dokumen?id=' + d.id)} className="flex w-full items-center justify-between rounded-lg border border-line bg-canvas p-3 text-left hover:border-dim/50 transition-colors duration-200">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-inksoft">
                       <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -322,7 +335,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 text-dim shrink-0" strokeWidth={1.5} />
-                </motion.div>
+                </motion.button>
               ))}
               {docs.length === 0 && <p className="py-3 text-center text-xs text-dim">Belum ada dokumen.</p>}
             </motion.div>
@@ -333,10 +346,11 @@ export default function Dashboard() {
                 {noteOpen ? (
                   <motion.form
                     key="note-field"
-                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                    initial={{ opacity: 0, y: 6, scale: SKALA_TEKAN }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    exit={{ opacity: 0, y: 6, scale: SKALA_TEKAN }}
+                    transition={{ duration: DURASI.masuk, ease: EASE_KELUAR }}
+                    style={{ transformOrigin: 'center top' }}
                     onSubmit={saveNote}
                     className="space-y-2"
                   >
@@ -346,24 +360,25 @@ export default function Dashboard() {
                       onChange={e => setNoteText(e.target.value)}
                       placeholder="Tulis catatan cepat…"
                       rows={3}
-                      className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink placeholder-dim focus:border-lapangan focus:outline-none transition-colors duration-150"
+                      className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink placeholder-dim focus:border-lapangan focus:outline-none transition-colors duration-200"
                     />
                     <div className="flex items-center gap-2">
-                      <button type="submit" className="rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 transition-colors duration-150">Simpan</button>
-                      <button type="button" onClick={() => { setNoteOpen(false); setNoteText('') }} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:bg-subtle transition-colors duration-150">Batal</button>
+                      <button type="submit" className="rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 transition-colors duration-200">Simpan</button>
+                      <button type="button" onClick={() => { setNoteOpen(false); setNoteText('') }} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:bg-subtle transition-colors duration-200">Batal</button>
                     </div>
                   </motion.form>
                 ) : (
                   <motion.button
                     key="note-icon"
-                    initial={{ opacity: 0, scale: 0.9 }}
+                    data-pegas-motion=""
+                    initial={{ opacity: 0, scale: 0.96 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    whileTap={{ scale: 0.92 }}
-                    transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    whileTap={{ scale: SKALA_TEKAN }}
+                    transition={PEGAS_TOMBOL}
                     onClick={() => setNoteOpen(true)}
                     title="Tambah catatan"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs font-medium text-dim hover:border-dim/60 hover:text-ink transition-colors duration-150"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs font-medium text-dim hover:border-dim/60 hover:text-ink transition-colors duration-200"
                   >
                     <FilePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>Tambah catatan</span>
@@ -377,7 +392,7 @@ export default function Dashboard() {
             <Card className="p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-ink"><Vote className="h-3.5 w-3.5 text-inksoft" strokeWidth={1.5} />Keputusan tim</span>
-                <div className="text-xs font-medium text-inksoft hover:underline cursor-default">Semua</div>
+                <button type="button" onClick={() => navigate('/voting')} className="text-xs font-medium text-inksoft hover:underline">Semua</button>
               </div>
               <p className="text-xs font-medium text-ink leading-snug mb-3">{p.q}</p>
               <div className="space-y-1.5">

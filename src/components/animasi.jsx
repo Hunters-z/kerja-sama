@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, motion, useReducedMotion } from 'motion/react'
 
-// Animasi pilihan paduka (18 Des 2026): angka statistik menghitung,
-// skeleton berkilau saat memuat, kartu muncul bergantian (stagger).
-// Semua ringan: satu helper bersama memakai Motion (paket `motion`,
-// import dari 'motion/react'), dan menghormati
+// Motion premium (24 Des 2026): satu token bersama untuk seluruh
+// aplikasi — ease-out, durasi 200-300ms, stagger 50ms, tombol
+// ditekan mengecil ke skala 0,96 lalu kembali dengan pegas (spring),
+// dan elemen yang dibuka tumbuh dari tombol pemicunya (asal tombol
+// dicatat App.jsx ke variabel CSS --zk-asal-x/y, dipakai modal
+// .dari-tombol di index.css; pencarian/quick capture/toast memakai
+// transformOrigin Motion di Shell). Circular reveal ganti tema
+// (src/lib/theme.js) memakai ease-out yang sama. Semua menghormati
 // prefers-reduced-motion — angka langsung final, bilah tanpa gerak,
-// kilau skeleton mati (CSS), stagger tinggal fade singkat lewat
-// MotionConfig reducedMotion="user" di Shell.
+// kilau skeleton mati (CSS), transform Motion dimatikan
+// MotionConfig reducedMotion="user" di Shell, skala tekan tombol
+// dan animasi CSS dimatikan di index.css, Lenis/reveal GSAP mati
+// total (AnimasiHalus.jsx), circular reveal langsung berganti.
 
-const EASE = [0.22, 1, 0.36, 1]
+export const EASE_KELUAR = [0.22, 1, 0.36, 1]
+export const DURASI = { keluar: 0.2, masuk: 0.25, lambat: 0.3 }
+export const SKALA_TEKAN = 0.96
+// Pegas tombol: sedikit memantul, selesai sekitar 240ms.
+export const PEGAS_TOMBOL = { type: 'spring', stiffness: 520, damping: 30, mass: 0.9 }
+const EASE = EASE_KELUAR
 
 // Angka menghitung dari nilai sebelumnya (0 saat pertama tampil) ke
 // nilai baru. Pembaca layar mendengar nilai final, bukan hitungannya.
@@ -31,7 +42,7 @@ export function AngkaMenghitung({ value = 0, suffix = '', className = '' }) {
       return undefined
     }
     const kontrol = animate(dari, tujuan, {
-      duration: 0.65,
+      duration: DURASI.lambat,
       ease: EASE,
       onUpdate: v => setTampil(Math.round(v)),
       onComplete: () => { sebelumnya.current = tujuan },
@@ -55,22 +66,21 @@ export function BilahProgres({ value = 0, className = 'bg-ink' }) {
       className={'h-full rounded-full ' + className}
       initial={{ width: kurangiGerak ? persen + '%' : '0%' }}
       animate={{ width: persen + '%' }}
-      transition={{ duration: kurangiGerak ? 0 : 0.65, ease: EASE }}
+      transition={{ duration: kurangiGerak ? 0 : DURASI.lambat, ease: EASE }}
     />
   )
 }
 
-// Stagger: pasang wadahBergantian di induk (initial="hidden"
+// Stagger 50ms: pasang wadahBergantian di induk (initial="hidden"
 // animate="show") dan itemBergantian di tiap kartu/baris anaknya.
-// Jeda dibatasi lewat staggerChildren kecil (45ms) agar daftar
-// panjang tidak terasa lambat; transform mati saat reduced motion.
+// Transform mati saat reduced motion.
 export const wadahBergantian = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.045, delayChildren: 0.02 } },
+  show: { transition: { staggerChildren: 0.05, delayChildren: 0.02 } },
 }
 export const itemBergantian = {
-  hidden: { opacity: 0, y: 10 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE } },
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: DURASI.masuk, ease: EASE } },
 }
 
 // Satu balok skeleton berkilau (kilau CSS .skeleton-shimmer di index.css).

@@ -5,7 +5,8 @@ import { roleLabel } from '@/lib/format.js'
 import { isSupabaseMode } from '@/lib/supabase'
 import { Card } from '@/components/ui/card.jsx'
 import { ArrowRight, Fingerprint, Moon, Puzzle, Sun } from 'lucide-react'
-import { initialDark, applyTheme } from '@/lib/theme.js'
+import { initialDark, applyThemeCircular } from '@/lib/theme.js'
+import { flushSync } from 'react-dom'
 
 // Pengaturan sederhana: profil yang sudah ada, tema yang sama dengan tombol
 // di sidebar (zk_dark), dan jalan ke modul tim serta fingerprint. Tidak ada
@@ -16,9 +17,8 @@ export default function Settings() {
   const team = db.teams.find(t => t.id === user.teamId)
   const [dark, setDark] = useState(initialDark)
 
-  const setTema = gelap => {
-    setDark(gelap)
-    applyTheme(gelap)
+  const setTema = (gelap, e) => {
+    applyThemeCircular(gelap, e, () => flushSync(() => setDark(gelap)))
   }
 
   const baris = [
@@ -53,19 +53,19 @@ export default function Settings() {
         <h2 className="text-sm font-semibold text-ink mb-1">Tampilan</h2>
         <p className="text-[13px] text-inksoft mb-3">Tema tersimpan di perangkat ini.</p>
         <div className="flex gap-2" role="group" aria-label="Tema">
-          <button onClick={() => setTema(false)} aria-pressed={!dark}
-            className={'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' + (!dark ? 'border-ink bg-subtle text-ink' : 'border-line text-inksoft hover:text-ink')}>
+          <button onClick={e => setTema(false, e)} aria-pressed={!dark}
+            className={'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors duration-200 ' + (!dark ? 'border-ink bg-subtle text-ink' : 'border-line text-inksoft hover:text-ink')}>
             <Sun className="h-4 w-4" strokeWidth={1.5} />Terang
           </button>
-          <button onClick={() => setTema(true)} aria-pressed={dark}
-            className={'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' + (dark ? 'border-ink bg-subtle text-ink' : 'border-line text-inksoft hover:text-ink')}>
+          <button onClick={e => setTema(true, e)} aria-pressed={dark}
+            className={'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors duration-200 ' + (dark ? 'border-ink bg-subtle text-ink' : 'border-line text-inksoft hover:text-ink')}>
             <Moon className="h-4 w-4" strokeWidth={1.5} />Gelap
           </button>
         </div>
       </Card>
 
       <Card className="divide-y divide-line">
-        <Link to="/fitur" className="flex items-center gap-3 p-5 hover:bg-canvas transition-colors duration-150 rounded-t-xl">
+        <Link to="/fitur" className="flex items-center gap-3 p-5 hover:bg-canvas transition-colors duration-200 rounded-t-xl">
           <Puzzle className="h-[18px] w-[18px] text-inksoft" strokeWidth={1.5} />
           <span className="flex-1">
             <span className="block text-sm font-semibold text-ink">Modul tim</span>
@@ -73,7 +73,7 @@ export default function Settings() {
           </span>
           <ArrowRight className="h-4 w-4 text-dim" strokeWidth={1.5} />
         </Link>
-        <Link to="/tim" className="flex items-center gap-3 p-5 hover:bg-canvas transition-colors duration-150 rounded-b-xl">
+        <Link to="/tim" className="flex items-center gap-3 p-5 hover:bg-canvas transition-colors duration-200 rounded-b-xl">
           <Fingerprint className="h-[18px] w-[18px] text-inksoft" strokeWidth={1.5} />
           <span className="flex-1">
             <span className="block text-sm font-semibold text-ink">Fingerprint dan anggota</span>

@@ -45,17 +45,23 @@ export default {
         pop:'0 12px 32px -4px rgba(32,26,23,.14)',
       },
       borderRadius: { lg:'var(--radius)', md:'calc(var(--radius) - 2px)', sm:'calc(var(--radius) - 4px)' },
+      // Motion premium: ease-out satu kurva, 200-300ms, panel tumbuh
+      // dari skala 0,96 dengan asal di tombol pemicu (dialog/select
+      // mengatur transform-origin-nya; modal flex memakai .dari-tombol
+      // di index.css). Mati saat reduced-motion lewat aturan global.
       keyframes: {
         'overlay-in': { from:{opacity:0}, to:{opacity:1} },
-        'content-in': { from:{opacity:0,transform:'translate(-50%,-48%) scale(.98)'}, to:{opacity:1,transform:'translate(-50%,-50%) scale(1)'} },
-        'pop-in': { from:{opacity:0,transform:'scale(.97)'}, to:{opacity:1,transform:'scale(1)'} },
+        'content-in': { from:{opacity:0,transform:'translate(-50%,-50%) scale(.96)'}, to:{opacity:1,transform:'translate(-50%,-50%) scale(1)'} },
+        'pop-in': { from:{opacity:0,transform:'scale(.96)'}, to:{opacity:1,transform:'scale(1)'} },
         'enter': { from:{opacity:0,transform:'translateY(8px)'}, to:{opacity:1,transform:'translateY(0)'} },
+        'drawer-in': { from:{transform:'translateX(100%)'}, to:{transform:'translateX(0)'} },
       },
       animation: {
-        'overlay-in':'overlay-in .16s cubic-bezier(0.22, 1, 0.36, 1)',
-        'content-in':'content-in .2s cubic-bezier(0.22, 1, 0.36, 1)',
-        'pop-in':'pop-in .16s cubic-bezier(0.22, 1, 0.36, 1)',
-        'enter':'enter .32s cubic-bezier(0.22, 1, 0.36, 1)',
+        'overlay-in':'overlay-in .2s cubic-bezier(0.22, 1, 0.36, 1)',
+        'content-in':'content-in .25s cubic-bezier(0.22, 1, 0.36, 1)',
+        'pop-in':'pop-in .2s cubic-bezier(0.22, 1, 0.36, 1)',
+        'enter':'enter .28s cubic-bezier(0.22, 1, 0.36, 1)',
+        'drawer-in':'drawer-in .28s cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },

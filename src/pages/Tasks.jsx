@@ -8,7 +8,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { StatusPill, PriorityDot } from './Dashboard.jsx'
 import { taskPct } from '@/lib/progress.js'
 import { showToast } from '@/lib/toast.js'
-import { fmtDate, fmtDeadline } from '@/lib/format.js'
+import { fmtDate, fmtDeadline, isoLocalDate } from '@/lib/format.js'
 import { X, Plus, Pin, Trash2, CalendarDays } from 'lucide-react'
 import { motion } from 'motion/react'
 import { AngkaMenghitung, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
@@ -27,10 +27,10 @@ export default function Tasks() {
   const [newSub, setNewSub] = useState('')
   const [modal, setModal] = useState(!!sp.get('new'))
   const [form, setForm] = useState({ title:'', project:'Operasional', assignee:'saya', priority:'Sedang', status:'To Do', deadline:'' })
-  const today = new Date().toISOString().slice(0,10)
+  const today = isoLocalDate()
 
   const sync = () => setDb(loadDB())
-  useEffect(() => { if (sp.get('open')) { const t = db.tasks.find(x=>x.id===sp.get('open')); if (t) setSelected(t) } // eslint-disable-line
+  useEffect(() => { if (sp.get('open')) { const t = db.tasks.find(x=>x.id===sp.get('open') && x.teamId===user.teamId); if (t) setSelected(t) } // eslint-disable-line
   }, [])
   useEffect(()=>{ sync(); const t=setInterval(sync,2500); return ()=>clearInterval(t) },[])
 
@@ -55,7 +55,7 @@ export default function Tasks() {
   // mengubah/menghapus tugas — dicek DI DALAM fungsi, bukan hanya di UI.
   // Tugas lama tanpa createdBy (seed/demo) tetap bisa diubah siapa pun
   // (fallback) sampai migrasi di db.js mengisi createdBy dari assignee.
-  const canModify = t => !t || user.role === 'admin' || t.createdBy === user.id || !t.createdBy
+  const canModify = t => !!t && t.teamId === user.teamId && (user.role === 'admin' || t.createdBy === user.id || !t.createdBy)
   const denyModify = () => showToast('Hanya pembuat tugas atau admin tim yang bisa mengubah atau menghapus tugas ini.')
 
   const setStatus = (id, status) => {
@@ -67,9 +67,10 @@ export default function Tasks() {
   }
   const del = id => {
     const t = db.tasks.find(x => x.id === id)
-    if (!t || !canModify(t)) { if (t) denyModify(); return }
-    if (!window.confirm('Hapus tugas "' + t.title + '"? Tugas yang dihapus tidak bisa dikembalikan.')) return
+    if (!t || !canModify(t)) { if (t) denyModify(); return false }
+    if (!window.confirm('Hapus tugas "' + t.title + '"? Tugas yang dihapus tidak bisa dikembalikan.')) return false
     const next={...db, tasks:db.tasks.filter(t=>t.id!==id)}; logAct(next,user_,'menghapus sebuah tugas','trash-2'); persist(next)
+    return true
   }
   const togglePin = t => {
     if (!canModify(t)) { denyModify(); return }
@@ -102,10 +103,10 @@ export default function Tasks() {
   }
 
   const snooze = t => { if (!canModify(t)) { denyModify(); return }
-    const d = new Date(Date.now()+864e5).toISOString().slice(0,10)
+    const d = isoLocalDate(1)
     const next={...db,tasks:db.tasks.map(x=>x.id===t.id?{...x,deadline:d}:x)}; logAct(next,user_,'menunda tenggat tugas ke besok','clock'); persist(next) }
 
-  const rowCls = 'flex flex-col gap-2 px-4 py-3 hover:bg-canvas cursor-pointer transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between sm:gap-3'
+  const rowCls = 'flex flex-col gap-2 px-4 py-3 hover:bg-canvas cursor-pointer transition-colors duration-200 sm:flex-row sm:items-center sm:justify-between sm:gap-3'
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 space-y-4">
@@ -117,7 +118,7 @@ export default function Tasks() {
         </div>
         <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start sm:self-auto">
           {[['focus','Daftar fokus'],['table','Tabel'],['kanban','Kanban']].map(([k,l])=>(
-            <button key={k} onClick={()=>setView(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 '+(view===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
+            <button key={k} onClick={()=>setView(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200 '+(view===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
               {l}</button>
           ))}
         </div>
@@ -165,7 +166,7 @@ export default function Tasks() {
                   </div>
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                     {t.status!=='Done' && t.deadline && t.deadline<=today && <button onClick={e=>{e.stopPropagation(); snooze(t)}} title="Tunda tenggat ke besok"
-                      className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:text-ink transition-colors duration-150">Tunda ke besok</button>}
+                      className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:text-ink transition-colors duration-200">Tunda ke besok</button>}
                     <span className={'hidden font-mono text-xs sm:inline ' + (t.deadline && t.deadline<=today && t.status!=='Done' ? 'font-medium text-lapangan' : 'text-inksoft')}>{t.status==='Done' ? fmtDate(t.deadline) : fmtDeadline(t.deadline)}</span>
                     <StatusPill s={t.status}/>
                   </div>
@@ -232,7 +233,7 @@ export default function Tasks() {
             <motion.div className="space-y-2" variants={wadahBergantian} initial="hidden" animate="show">
               {filtered.filter(t=>t.status===col).map(t=>(
                 <motion.div key={t.id} variants={itemBergantian} draggable onDragStart={e=>e.dataTransfer.setData('id',t.id)} onClick={()=>setSelected(t)}
-                  className="rounded-lg border border-line bg-surface p-4 shadow-hairline hover:border-dim/50 cursor-pointer transition-colors duration-150">
+                  className="rounded-lg border border-line bg-surface p-4 shadow-hairline hover:border-dim/50 cursor-pointer transition-colors duration-200">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="text-xs text-inksoft">{t.project||'Operasional'}</span>
                     <PriorityDot p={t.priority}/>
@@ -258,8 +259,8 @@ export default function Tasks() {
 
       {/* New task modal */}
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-        <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={addTask} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
+        <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30 animate-overlay-in"/>
+        <form onSubmit={addTask} className="dari-tombol relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-ink">Tambah tugas</h3>
             <button type="button" onClick={()=>setModal(false)} className="text-dim hover:text-ink"><X className="h-4 w-4" strokeWidth={1.5}/></button>
@@ -287,13 +288,13 @@ export default function Tasks() {
 
       {/* Detail drawer */}
       {selected && <div className="fixed inset-0 z-50 flex justify-end">
-        <div onClick={()=>{setSelected(null); setSp({})}} className="fixed inset-0 bg-zinc-950/30"/>
-        <div className="relative z-10 flex w-full max-w-md flex-col bg-surface shadow-2xl border-l border-line">
+        <div onClick={()=>{setSelected(null); setSp({})}} className="fixed inset-0 bg-zinc-950/30 animate-overlay-in"/>
+        <div className="animate-drawer-in relative z-10 flex w-full max-w-md flex-col bg-surface shadow-2xl border-l border-line">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <span className="font-mono text-xs text-dim">Detail tugas</span>
             <div className="flex items-center gap-1">
               <button onClick={()=>togglePin(selected)} className={'rounded p-1.5 hover:bg-subtle '+(selected.pinned?'text-inksoft':'text-dim')} title="Sematkan"><Pin className="h-4 w-4" strokeWidth={1.5}/></button>
-              <button onClick={()=>{del(selected.id); setSelected(null); setSp({})}} className="rounded p-1.5 text-dim hover:text-lapangan" title="Hapus"><Trash2 className="h-4 w-4" strokeWidth={1.5}/></button>
+              <button onClick={()=>{ if (del(selected.id)) { setSelected(null); setSp({}) } }} className="rounded p-1.5 text-dim hover:text-lapangan" title="Hapus"><Trash2 className="h-4 w-4" strokeWidth={1.5}/></button>
               <button onClick={()=>{setSelected(null); setSp({})}} className="rounded p-1.5 text-dim hover:text-ink"><X className="h-4 w-4" strokeWidth={1.5}/></button>
             </div>
           </div>
@@ -318,7 +319,7 @@ export default function Tasks() {
                 <span className="font-mono font-semibold text-ink">{taskPct(selected)}%</span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-hairline">
-                <div className="h-full rounded-full bg-ink" style={{width:taskPct(selected)+'%'}}/>
+                <div className="h-full rounded-full bg-ink transition-[width] duration-300 ease-out" style={{width:taskPct(selected)+'%'}}/>
               </div>
             </div>
             <label className="space-y-1 block"><Label className="text-xs">Catatan</Label>

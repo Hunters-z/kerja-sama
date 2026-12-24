@@ -87,15 +87,16 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     .skeleton-shimmer::after { animation: none !important; opacity: 0; }
+    button:active, .tombol-pegas:active, [role="button"]:active { transform: none !important; }
   }
 }
 .card{ @apply bg-card border border-line rounded-xl shadow-hairline; }
-.btn-dark{ @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-surface hover:opacity-90 transition-colors duration-150 active:scale-[.98]; }
+.btn-dark{ @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2 text-[13px] font-medium text-surface hover:opacity-90; }
 /* Signature: cap status gaya stempel karet — mono kecil berbingkai tipis,
    hanya untuk status. Bukan pill. */
 .cap{ @apply inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs font-medium leading-4 whitespace-nowrap; }
 .pill{ @apply cap; }
-.field{ @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink placeholder-dim focus:border-lapangan focus:outline-none focus:ring-2 focus:ring-lapangan/25 transition-colors duration-150; }
+.field{ @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink placeholder-dim focus:border-lapangan focus:outline-none focus:ring-2 focus:ring-lapangan/25 transition-colors duration-200 ease-out; }
 /* Skeleton berkilau saat memuat data: satu sapuan cahaya CSS,
    warna mengikuti token terang/gelap, mati saat reduced motion. */
 .skeleton-shimmer{ position:relative; overflow:hidden; background:hsl(var(--zk-subtle)); }
@@ -104,8 +105,60 @@
   animation:skeleton-berkilau 1.4s ease-in-out infinite; }
 @keyframes skeleton-berkilau{ to{ transform:translateX(100%); } }
 
+/* Circular reveal ganti tema (src/lib/theme.js): matikan cross-fade bawaan
+   View Transition, snapshot tema baru di atas snapshot lama lalu di-clip
+   lingkaran yang membesar dari tombol toggle lewat WAAPI. Kelas
+   zk-reveal-tema hanya ada selama transisi berjalan; reduced-motion tidak
+   pernah masuk jalur ini (dicek di JS sebelum startViewTransition). */
+html.zk-reveal-tema::view-transition-old(root),
+html.zk-reveal-tema::view-transition-new(root){ animation:none; mix-blend-mode:normal; }
+html.zk-reveal-tema::view-transition-old(root){ z-index:1; }
+html.zk-reveal-tema::view-transition-new(root){ z-index:2; }
+
 /* Awwwards pass semua halaman: latar polos bersih tanpa grid kotak,
    judul halaman satu suara display, fokus keyboard terlihat. */
 main h1{ letter-spacing:-.02em; }
 ::selection{ background:rgb(var(--zk-accent) / .28); }
 :focus-visible{ outline:2px solid rgb(var(--zk-accent)); outline-offset:2px; }
+
+/* Motion premium (24 Des 2026), pasangan token di
+   src/components/animasi.jsx: ease-out cubic-bezier(0.22,1,0.36,1),
+   durasi 200-300ms, stagger 50ms (Motion), tombol ditekan mengecil
+   ke skala 0,96 lalu lepas kembali dengan pegas. CSS tidak punya
+   fisika pegas, jadi lepasnya memakai cubic-bezier memantul
+   (0.34,1.45,0.64,1) 240ms; tombol Motion (FAB quick capture,
+   catatan dashboard) memakai spring sungguhan PEGAS_TOMBOL.
+   Tekan masuknya cepat (110ms ease-out) supaya terasa responsif,
+   yang 240ms adalah kembalinya. Berlaku untuk semua <button> dan
+   tautan ber-kelas .tombol-pegas; tombol Motion ditandai
+   data-pegas-motion agar transisi CSS tidak menghaluskan ulang
+   transform yang sudah dianimasikan Motion per frame. */
+:root{
+  --zk-ease-keluar: cubic-bezier(0.22, 1, 0.36, 1);
+  --zk-pegas: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --zk-asal-x: 50vw;
+  --zk-asal-y: 50vh;
+}
+button[class]:not([data-pegas-motion]), .tombol-pegas, [role="button"]{
+  transition-property: transform, color, background-color, border-color, opacity, box-shadow;
+  transition-duration: 240ms, 200ms, 200ms, 200ms, 200ms, 200ms;
+  transition-timing-function: var(--zk-pegas), var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar);
+}
+button:not(:disabled):active, .tombol-pegas:active, [role="button"]:active{
+  transform: scale(0.96);
+  transition-duration: 110ms, 200ms, 200ms, 200ms, 200ms, 200ms;
+  transition-timing-function: var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar), var(--zk-ease-keluar);
+}
+/* Elemen dari tombol: panel modal tengah layar tumbuh dari titik
+   tombol yang terakhir ditekan (App.jsx mencatat pusat tombol ke
+   --zk-asal-x/y saat pointerdown/Enter; tanpa catatan, asal =
+   tengah layar). Panel terpusat flex, jadi asal relatif panel =
+   titik tombol dikurangi tepi panel (50vw - lebar/2). */
+.dari-tombol{
+  transform-origin: calc(var(--zk-asal-x) - 50vw + 50%) calc(var(--zk-asal-y) - 50vh + 50%);
+  animation: dari-tombol 250ms var(--zk-ease-keluar);
+}
+@keyframes dari-tombol{
+  from{ opacity: 0; transform: scale(0.96); }
+  to{ opacity: 1; transform: scale(1); }
+}

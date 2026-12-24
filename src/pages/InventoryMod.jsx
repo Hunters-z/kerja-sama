@@ -12,10 +12,11 @@ export default function InventoryMod() {
   const items = db.inventory.filter(i=>i.teamId===user.teamId)
   const add = e => {
     e.preventDefault()
-    const next = {...db, inventory:[...db.inventory, {id:'i'+Date.now(), teamId:user.teamId, ...form, qty:+form.qty}]}
+    if (!form.name.trim() || !Number.isFinite(+form.qty) || +form.qty < 0) return
+    const next = {...db, inventory:[...db.inventory, {id:'i'+Date.now(), teamId:user.teamId, name:form.name.trim(), qty:Math.floor(+form.qty)}]}
     saveDB(next); setDb(next); setForm({name:'', qty:''})
   }
-  const adj = (id, d) => { const next={...db, inventory:db.inventory.map(i=>i.id===id?{...i,qty:Math.max(0,i.qty+d)}:i)}; saveDB(next); setDb(next) }
+  const adj = (id, d) => { const next={...db, inventory:db.inventory.map(i=>i.id===id&&i.teamId===user.teamId?{...i,qty:Math.max(0,(+i.qty||0)+d)}:i)}; saveDB(next); setDb(next) }
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto">
       <h1 className="text-xl font-semibold text-ink mb-5">Inventori lapangan</h1>
@@ -23,7 +24,7 @@ export default function InventoryMod() {
         <div className="flex flex-col gap-1"><Label>Barang</Label>
           <Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} className="w-56" placeholder="mis. Drone, GPS, Tenda"/></div>
         <div className="flex flex-col gap-1"><Label>Jumlah</Label>
-          <Input required type="number" value={form.qty} onChange={e=>setForm({...form,qty:e.target.value})} className="w-24"/></div>
+          <Input required type="number" min="0" step="1" value={form.qty} onChange={e=>setForm({...form,qty:e.target.value})} className="w-24"/></div>
         <Button type="submit">Tambah</Button>
       </form>
       <Card className="p-5">

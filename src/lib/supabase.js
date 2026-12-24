@@ -340,6 +340,10 @@ export async function login(identifier, password) {
 
 export async function register({ name, username, email, password, teamId }) {
   if (!isSupabaseMode()) {
+    name = String(name || '').trim(); username = String(username || '').trim(); teamId = String(teamId || '').trim()
+    if (!name || !username) return { error: 'Nama dan username wajib diisi' }
+    if (/[@\s]/.test(username)) return { error: 'Username tidak boleh mengandung @ atau spasi' }
+    if (!password || password.length < 6) return { error: 'Kata sandi minimal 6 karakter' }
     const hashed = await hashPassword(password)
     const db = loadDB()
     if (db.users.find(x => x.username.toLowerCase() === username.toLowerCase())) {

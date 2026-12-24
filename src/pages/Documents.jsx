@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { DOC_TEMPLATES } from '@/components/Shell.jsx'
+import { fmtTimestamp } from '@/lib/format.js'
 import { FileText, BookOpen, Target, Briefcase, ClipboardList, Lightbulb, Layers, Folder, CheckSquare, CalendarDays, Compass, ShieldCheck, Bookmark, Award, Cpu, Users, Trash2, ChevronUp, ChevronDown, Info, Plus, Shapes, Check, X } from 'lucide-react'
 
 const ICONS = ['file-text','book-open','target','briefcase','clipboard-list','lightbulb','layers','folder','check-square','calendar','compass','shield-check','bookmark','award','cpu']
@@ -28,18 +29,18 @@ export default function Documents() {
 
   const createDoc = tpl => {
     const d = { id:'d'+Date.now(), teamId:user.teamId, icon:tpl.icon||'file-text', title:tpl.name, category:tpl.category||'Umum',
-      pic:user.name, updatedAt:'Baru saja', blocks:(tpl.blocks||[]).map((b,i)=>({...b, id:'b'+Date.now()+'-'+i})) }
+      pic:user.name, updatedAt:new Date().toISOString(), blocks:(tpl.blocks||[]).map((b,i)=>({...b, id:'b'+Date.now()+'-'+i})) }
     const next = {...db, docs:[...(db.docs||[]), d]}
     log(next, 'membuat dokumen "'+d.title+'"')
     persist(next); setTplOpen(false); setActiveId(d.id); setSp({})
   }
   const updateDoc = patch => {
     if (!active) return
-    const next = { ...db, docs:(db.docs||[]).map(d=>d.id===active.id?{...d,...patch, updatedAt:'Baru saja'}:d) }
+    const next = { ...db, docs:(db.docs||[]).map(d=>d.id===active.id&&d.teamId===user.teamId?{...d,...patch, updatedAt:new Date().toISOString()}:d) }
     persist(next)
   }
   const delDoc = () => { if (!active) return; if (!confirm('Hapus dokumen ini?')) return
-    const next = {...db, docs:(db.docs||[]).filter(d=>d.id!==active.id)}
+    const next = {...db, docs:(db.docs||[]).filter(d=>!(d.id===active.id&&d.teamId===user.teamId))}
     log(next, 'menghapus dokumen "'+active.title+'"')
     persist(next); setActiveId(docs.find(d=>d.id!==active.id)?.id || ''); }
 
@@ -60,7 +61,7 @@ export default function Documents() {
       {docs.length===0 ? <div className="rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
         <FileText className="h-6 w-6 mx-auto mb-2" strokeWidth={1.5}/>Belum ada dokumen. Buat dari template untuk mulai.</div> :
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {docs.map(d=>{ const DocIcon = ICON_MAP[d.icon] || FileText; return <button key={d.id} onClick={()=>setActiveId(d.id)} className="rounded-xl border border-line bg-surface p-4 text-left shadow-hairline hover:border-dim/50 transition-colors duration-150">
+        {docs.map(d=>{ const DocIcon = ICON_MAP[d.icon] || FileText; return <button key={d.id} onClick={()=>setActiveId(d.id)} className="rounded-xl border border-line bg-surface p-4 text-left shadow-hairline hover:border-dim/50 transition-colors duration-200">
           <DocIcon className="h-4 w-4 text-inksoft mb-2" strokeWidth={1.5}/>
           <p className="text-sm font-semibold text-ink">{d.title}</p>
           <p className="text-xs text-dim mt-0.5">{d.category} • {d.pic}</p>
@@ -83,10 +84,10 @@ export default function Documents() {
               </div>
             </div>
             <div className="relative flex items-center gap-3 mb-5">
-              <button onClick={()=>setIconOpen(v=>!v)} title="Ganti ikon dokumen" className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-canvas text-ink hover:border-dim/60 transition-colors duration-150">
+              <button onClick={()=>setIconOpen(v=>!v)} title="Ganti ikon dokumen" className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-canvas text-ink hover:border-dim/60 transition-colors duration-200">
                 {(() => { const ActiveIcon = ICON_MAP[active.icon] || Shapes; return <ActiveIcon className="h-4 w-4" strokeWidth={1.5}/> })()}</button>
-              {iconOpen && <div className="absolute left-0 top-12 z-20 grid grid-cols-5 gap-1.5 rounded-xl border border-line bg-surface p-3 shadow-float w-48">
-                {ICONS.map(ic=>{ const Ic = ICON_MAP[ic] || FileText; return <button key={ic} onClick={()=>{updateDoc({icon:ic}); setIconOpen(false)}} className={'grid h-8 w-8 place-items-center rounded-lg hover:bg-subtle transition-colors duration-150 '+(active.icon===ic?'bg-subtle text-ink':'text-inksoft')}><Ic className="h-4 w-4" strokeWidth={1.5}/></button> })}
+              {iconOpen && <div style={{ transformOrigin: 'top left' }} className="animate-pop-in absolute left-0 top-12 z-20 grid grid-cols-5 gap-1.5 rounded-xl border border-line bg-surface p-3 shadow-float w-48">
+                {ICONS.map(ic=>{ const Ic = ICON_MAP[ic] || FileText; return <button key={ic} onClick={()=>{updateDoc({icon:ic}); setIconOpen(false)}} className={'grid h-8 w-8 place-items-center rounded-lg hover:bg-subtle transition-colors duration-200 '+(active.icon===ic?'bg-subtle text-ink':'text-inksoft')}><Ic className="h-4 w-4" strokeWidth={1.5}/></button> })}
               </div>}
               <input value={active.title} onChange={e=>updateDoc({title:e.target.value})} placeholder="Judul dokumen…"
                 className="w-full bg-transparent text-xl sm:text-2xl font-semibold tracking-tight text-ink placeholder-dim focus:outline-none"/>
@@ -102,7 +103,7 @@ export default function Documents() {
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-4 items-center gap-2">
                 <span className="text-dim">Diperbarui</span>
-                <span className="col-span-2 sm:col-span-3 font-mono text-xs text-inksoft">{active.updatedAt}</span>
+                <span className="col-span-2 sm:col-span-3 font-mono text-xs text-inksoft">{/T\d{2}:\d{2}/.test(String(active.updatedAt||'')) ? fmtTimestamp(active.updatedAt) : (active.updatedAt || '—')}</span>
               </div>
             </div>
 
@@ -154,8 +155,8 @@ export default function Documents() {
 
 function TemplateModal({onClose, onPick}) {
   return <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-    <div onClick={onClose} className="fixed inset-0 bg-zinc-950/30"/>
-    <div className="relative z-10 w-full max-w-lg rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
+    <div onClick={onClose} className="fixed inset-0 bg-zinc-950/30 animate-overlay-in"/>
+    <div className="dari-tombol relative z-10 w-full max-w-lg rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-semibold text-ink">Buat dokumen baru</h3>

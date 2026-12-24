@@ -2,3 +2,11 @@ node_modules
 dist
 .env
 .env.local
+
+# Artefak audit/backup lokal — bukan bagian aplikasi, jangan ikut push
+AUDIT-*.md
+FIX-REPORT-*.md
+SUPABASE-AUTH-REPORT.md
+backup-ikon-lama/
+ikon-push/
+public/media-generation-*.json

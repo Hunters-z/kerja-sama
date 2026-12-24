@@ -12,7 +12,8 @@ export default function Announcements() {
   const teamAnn = db.announcements.filter(a=>a.teamId===user.teamId)
   const post = e => {
     e.preventDefault()
-    const next = {...db, announcements:[{id:'a'+Date.now(), teamId:user.teamId, by:user.name, text, at:new Date().toISOString()}, ...db.announcements]}
+    if (user.role !== 'admin' || !text.trim()) return
+    const next = {...db, announcements:[{id:'a'+Date.now(), teamId:user.teamId, by:user.name, text:text.trim(), at:new Date().toISOString()}, ...db.announcements]}
     saveDB(next); setDb(next); setText('')
   }
   return (

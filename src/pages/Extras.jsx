@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
-import { fmtTimestamp } from '@/lib/format.js'
+import { fmtTimestamp, isoLocalDate } from '@/lib/format.js'
+import { showToast } from '@/lib/toast.js'
 import { CalendarClock, ChevronLeft, ChevronRight, Copy, Plus, Trash2, StickyNote, History } from 'lucide-react'
 
 export default function Extras() {
@@ -56,20 +57,20 @@ export default function Extras() {
   const selectedDate = new Date(selected+'T00:00:00')
   const selectedEvents = events[selected] || []
   const selectedLabel = new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(selected+'T00:00:00'))
-  const fmt = iso => new Intl.DateTimeFormat('id-ID',{weekday:'short',day:'numeric',month:'short'}).format(new Date(iso))
+  const fmt = iso => new Intl.DateTimeFormat('id-ID',{weekday:'short',day:'numeric',month:'short'}).format(new Date(String(iso).slice(0,10)+'T00:00:00'))
   const roadmap = [
     { period:'Hari ini dan prioritas', tag:'',
       entries: tasks.filter(t=>t.deadline===today && t.status!=='Done').map(t=>`${t.title} · PIC ${db.users.find(u=>u.id===t.assignee)?.name||'—'}`) },
     { period:'Minggu ini', tag:'',
-      entries: tasks.filter(t=>t.deadline>today && t.deadline<=new Date(Date.now()+7*864e5).toISOString().slice(0,10) && t.status!=='Done').map(t=>`${fmt(t.deadline)} — ${t.title}`) },
+      entries: tasks.filter(t=>t.deadline>today && t.deadline<=isoLocalDate(7) && t.status!=='Done').map(t=>`${fmt(t.deadline)} — ${t.title}`) },
     { period:'Mendatang dan tanpa tenggat', tag:'',
-      entries: tasks.filter(t=>!t.deadline || t.deadline>new Date(Date.now()+7*864e5).toISOString().slice(0,10)).filter(t=>t.status!=='Done').map(t=>t.title) },
+      entries: tasks.filter(t=>!t.deadline || t.deadline>isoLocalDate(7)).filter(t=>t.status!=='Done').map(t=>t.title) },
   ]
 
   const snippets = (db.snippets||[]).filter(s=>s.teamId===user.teamId)
   const addSnippet = () => { const next={...db, snippets:[...(db.snippets||[]), { id:'s'+Date.now(), teamId:user.teamId, title:'Catatan baru', content:'' }]}; log(next,'menambahkan catatan tempel','sticky-note'); persist(next) }
-  const delSnippet = s => { const next={...db, snippets:(db.snippets||[]).filter(x=>x.id!==s.id)}; persist(next) }
-  const copy = async s => { try { await navigator.clipboard.writeText(s.content) } catch {} }
+  const delSnippet = s => { const next={...db, snippets:(db.snippets||[]).filter(x=>!(x.id===s.id&&x.teamId===user.teamId))}; persist(next) }
+  const copy = async s => { try { await navigator.clipboard.writeText(s.content); showToast('Catatan tersalin') } catch { showToast('Gagal menyalin — salin manual dari kotak catatan') } }
 
   const activity = (db.activity||[]).filter(a=>a.teamId===user.teamId).slice(0,40)
 
@@ -82,7 +83,7 @@ export default function Extras() {
         </div>
         <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start sm:self-auto">
           {[['calendar','Kalender'],['snippets','Catatan tempel'],['activity','Riwayat']].map(([k,l])=>(
-            <button key={k} onClick={()=>setTab(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 '+(tab===k?'bg-surface text-ink shadow-hairline':'text-inksoft')}>{l}</button>
+            <button key={k} onClick={()=>setTab(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200 '+(tab===k?'bg-surface text-ink shadow-hairline':'text-inksoft')}>{l}</button>
           ))}
         </div>
       </div>
@@ -96,9 +97,9 @@ export default function Extras() {
                 <p className="mt-1.5 text-xs text-inksoft">{monthCount ? `${monthCount} tenggat dan pengingat bulan ini` : 'Tidak ada tenggat bulan ini'}</p>
               </div>
               <div className="flex items-center gap-1">
-                <button onClick={goToday} className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle transition-colors duration-150">Hari ini</button>
-                <button onClick={()=>moveMonth(-1)} aria-label="Bulan sebelumnya" className="rounded-lg border border-line p-1.5 text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-150"><ChevronLeft className="h-4 w-4" strokeWidth={1.5}/></button>
-                <button onClick={()=>moveMonth(1)} aria-label="Bulan berikutnya" className="rounded-lg border border-line p-1.5 text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-150"><ChevronRight className="h-4 w-4" strokeWidth={1.5}/></button>
+                <button onClick={goToday} className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle transition-colors duration-200">Hari ini</button>
+                <button onClick={()=>moveMonth(-1)} aria-label="Bulan sebelumnya" className="rounded-lg border border-line p-1.5 text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200"><ChevronLeft className="h-4 w-4" strokeWidth={1.5}/></button>
+                <button onClick={()=>moveMonth(1)} aria-label="Bulan berikutnya" className="rounded-lg border border-line p-1.5 text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200"><ChevronRight className="h-4 w-4" strokeWidth={1.5}/></button>
               </div>
             </div>
             <div key={`${cursor.y}-${cursor.m}`} className="animate-enter">
@@ -114,7 +115,7 @@ export default function Extras() {
                 return (
                   <button key={cell.iso} onClick={()=>setSelected(cell.iso)}
                     aria-label={`${cell.date.getDate()} ${BULAN_PANJANG[cell.date.getMonth()]}${evs.length?`, ${evs.length} isi`:''}`}
-                    className={'relative flex min-h-14 sm:min-h-16 flex-col items-center justify-start gap-1.5 rounded-xl border px-0.5 py-2 transition-[background-color,border-color,transform] duration-150 hover:-translate-y-px '
+                    className={'relative flex min-h-14 sm:min-h-16 flex-col items-center justify-start gap-1.5 rounded-xl border px-0.5 py-2 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-px '
                       + (isSelected ? 'border-ink bg-subtle shadow-hairline ' : 'border-transparent hover:border-line hover:bg-subtle ')
                       + (isWeekend && !isSelected ? 'bg-subtle/50 ' : '')
                       + (cell.inMonth ? '' : 'opacity-35')}>
@@ -150,7 +151,7 @@ export default function Extras() {
             <ul className="mt-2 space-y-1">
               {selectedEvents.map((ev,i)=>(
                 <li key={i}>
-                  <button onClick={()=>navigate(ev.route)} className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-subtle transition-colors duration-150">
+                  <button onClick={()=>navigate(ev.route)} className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-subtle transition-colors duration-200">
                     <span className={'mt-1.5 h-2 w-2 shrink-0 rounded-full '+dotClass(ev)}/>
                     <span className="min-w-0 flex-1">
                       <span className={'block text-[13px] font-medium '+(ev.done?'text-dim line-through':'text-ink')}>{ev.title}</span>
@@ -191,14 +192,14 @@ export default function Extras() {
           {snippets.map(s=>(
             <div key={s.id} className="rounded-xl border border-line bg-surface p-4 shadow-hairline space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <input value={s.title} onChange={e=>persist({...db, snippets:(db.snippets||[]).map(x=>x.id===s.id?{...x,title:e.target.value}:x)})}
+                <input value={s.title} onChange={e=>persist({...db, snippets:(db.snippets||[]).map(x=>x.id===s.id&&x.teamId===user.teamId?{...x,title:e.target.value}:x)})}
                   className="w-full bg-transparent text-xs font-semibold text-ink focus:outline-none"/>
                 <div className="flex items-center gap-1">
                   <button onClick={()=>copy(s)} title="Salin" className="rounded-md border border-line p-1.5 text-inksoft hover:text-ink"><Copy className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
                   <button onClick={()=>delSnippet(s)} className="rounded-md p-1.5 text-dim hover:text-lapangan"><Trash2 className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
                 </div>
               </div>
-              <textarea value={s.content} onChange={e=>persist({...db, snippets:(db.snippets||[]).map(x=>x.id===s.id?{...x,content:e.target.value}:x)})}
+              <textarea value={s.content} onChange={e=>persist({...db, snippets:(db.snippets||[]).map(x=>x.id===s.id&&x.teamId===user.teamId?{...x,content:e.target.value}:x)})}
                 rows={3} className="w-full resize-none bg-transparent font-mono text-xs leading-relaxed text-inksoft focus:outline-none"/>
             </div>
           ))}

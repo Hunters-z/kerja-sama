@@ -13,6 +13,8 @@ export default function Voting() {
   const polls = (db.polls||[]).filter(p=>p.teamId===user.teamId).slice().reverse()
 
   const vote = (pollId, optIdx) => {
+    const target = (db.polls||[]).find(p=>p.id===pollId)
+    if (!target || target.teamId!==user.teamId || target.closed) return
     const next = { ...db, polls:db.polls.map(p=>p.id===pollId ? {...p, votes:{...p.votes, [user.id]:optIdx}} : p) }
     logAct(next, {name:user.name, teamId:user.teamId}, 'memberikan suara pada voting', 'vote')
     persist(next)
@@ -22,12 +24,13 @@ export default function Voting() {
     // mengunci/membuka — dicek di dalam fungsi, bukan hanya saat render.
     // Poll lama tanpa byId fallback ke perbandingan nama.
     const isOwner = p.byId ? p.byId === user.id : p.by === user.name
+    if (p.teamId!==user.teamId) return
     const next = { ...db, polls:db.polls.map(x=>x.id===p.id?{...x, closed: isOwner || user.role==='admin' ? !p.closed : p.closed}:x) }
     persist(next)
   }
   const create = e => {
     e.preventDefault()
-    const opts = form.options.filter(o=>o.trim())
+    const opts = [...new Set(form.options.map(o=>o.trim()).filter(Boolean))]
     if (!form.q.trim() || opts.length<2) return
     const next = { ...db, polls:[...(db.polls||[]), { id:'p'+Date.now(), teamId:user.teamId, q:form.q.trim(), options:opts, votes:{}, by:user.name, byId:user.id, closed:false, deadline:form.deadline }] }
     logAct(next, {name:user.name, teamId:user.teamId}, 'membuat voting "'+form.q.trim()+'"', 'vote')
@@ -65,7 +68,7 @@ export default function Voting() {
                   const pc = total?Math.round(count/total*100):0
                   return (
                     <button key={i} disabled={p.closed} onClick={()=>vote(p.id,i)}
-                      className={'relative w-full overflow-hidden rounded-lg border bg-canvas p-3 text-left transition-colors duration-150 hover:border-dim/60 disabled:cursor-default '+(mine===i?'border-dim/60':'border-line')}>
+                      className={'relative w-full overflow-hidden rounded-lg border bg-canvas p-3 text-left transition-colors duration-200 hover:border-dim/60 disabled:cursor-default '+(mine===i?'border-dim/60':'border-line')}>
                       {total>0 && <div className="absolute inset-y-0 left-0 bg-ink/10" style={{width:pc+'%'}}/>}
                       <div className="relative flex items-center justify-between gap-2 text-xs">
                         <span className="flex items-center gap-2 font-medium text-ink">
@@ -94,8 +97,8 @@ export default function Voting() {
       </div>
 
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-        <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30"/>
-        <form onSubmit={create} className="relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
+        <div onClick={()=>setModal(false)} className="fixed inset-0 bg-zinc-950/30 animate-overlay-in"/>
+        <form onSubmit={create} className="dari-tombol relative z-10 w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-float space-y-4">
           <h3 className="text-sm font-semibold text-ink">Buat voting</h3>
           <input required autoFocus value={form.q} onChange={e=>setForm({...form,q:e.target.value})} placeholder="Pertanyaan voting..." className="field !text-sm font-medium"/>
           {form.options.map((o,i)=>(

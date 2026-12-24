@@ -1,3 +1,10 @@
+// Tanggal lokal YYYY-MM-DD (BUKAN toISOString yang UTC: di WIB jam
+// 00.00-06.59 tanggal UTC masih kemarin, tenggat "hari ini" jadi salah hari).
+export function isoLocalDate(offsetDays = 0) {
+  const d = new Date(); d.setDate(d.getDate() + offsetDays)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
 // Format tampilan saja (data tetap ISO di penyimpanan).
 const BULAN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 

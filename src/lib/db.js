@@ -32,8 +32,14 @@ export function loadDB() {
     if (!db) return seed()
     // migrasi: pastikan field baru ada
     const s = seed()
-    for (const k of ['projects','docs','snippets','activity','polls','messages'])
-      if (!Array.isArray(db[k])) db[k] = s[k]
+    // Semua koleksi wajib array: DB lama/rusak yang kehilangan satu field
+    // (mis. features/announcements) tidak boleh membuat halaman crash.
+    for (const k of ['users','teams','tasks','projects','docs','snippets','activity','reports','announcements','attendance','inventory','expenses','messages','polls','channels'])
+      if (!Array.isArray(db[k])) db[k] = s[k] || []
+    if (!db.features || typeof db.features !== 'object') db.features = s.features
+    else for (const k of Object.keys(s.features)) if (typeof db.features[k] !== 'boolean') db.features[k] = s.features[k]
+    if (!db.users.length) db.users = s.users
+    if (!db.teams.length) db.teams = s.teams
     for (const t of db.tasks || []) {
       if (!t.subtasks) t.subtasks = []
       if (!t.priority) t.priority = 'Sedang'
@@ -67,14 +73,20 @@ export function loadDB() {
 // false agar pemanggil bisa memberi tahu pengguna; state in-memory tetap jalan.
 export function saveDB(db) {
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true }
-  catch (e) { console.warn('saveDB gagal (penyimpanan browser penuh?):', e); return false }
+  catch (e) {
+    console.warn('saveDB gagal (penyimpanan browser penuh?):', e)
+    // Jangan diam: halaman yang tidak memeriksa nilai balik tetap
+    // memberi tahu pengguna lewat toast Shell (bila Shell terpasang).
+    try { window.dispatchEvent(new CustomEvent('zk-toast', { detail: 'Gagal menyimpan — penyimpanan browser penuh. Hapus lampiran/pesan lama lalu coba lagi.' })) } catch {}
+    return false
+  }
 }
 export function logAct(db, actor, action, icon='activity') {
   db.activity = [{ id:'a'+Date.now(), teamId:actor.teamId, actor:actor.name, action, icon, at:new Date().toISOString() }, ...(db.activity||[])].slice(0,80)
 }
 export async function login(username, password) {
   const db = loadDB()
-  const u = db.users.find(x=>x.username.toLowerCase()===username.toLowerCase())
+  const u = db.users.find(x=>x.username.toLowerCase()===String(username||'').trim().toLowerCase())
   if (!u) return { error:'Username atau password salah' }
   const legacy = !isHashedPassword(u.password)
   if (!(await checkPassword(password, u.password))) return { error:'Username atau password salah' }
@@ -85,10 +97,14 @@ export async function login(username, password) {
   db.session = u.id; saveDB(db); return { user:u }
 }
 export async function register({name, username, password, teamId}) {
+  name = String(name || '').trim(); username = String(username || '').trim(); teamId = String(teamId || '').trim()
+  if (!name || !username) return { error: 'Nama dan username wajib diisi' }
+  if (/[@\s]/.test(username)) return { error: 'Username tidak boleh mengandung @ atau spasi' }
+  if (!password || password.length < 6) return { error: 'Kata sandi minimal 6 karakter' }
   const db = loadDB()
   if (db.users.some(x=>x.username.toLowerCase()===username.toLowerCase())) return { error:'Username sudah dipakai' }
   const teamExists = teamId && db.teams.some(t=>t.id===teamId)
-  const tid = teamExists ? teamId : ('T-'+Math.random().toString(36).slice(2,7).toUpperCase())
+  const tid = teamExists ? teamId : ('T-' + [...crypto.getRandomValues(new Uint8Array(8))].map(b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''))
   const uid = 'u'+Date.now()
   // Gabung tim yang sudah ada -> member + pending (menunggu persetujuan admin tim).
   // Tanpa ID Tim -> buat tim baru, pendaftar adalah pendiri tim: admin + active.

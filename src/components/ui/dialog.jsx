@@ -16,7 +16,7 @@ DialogOverlay.displayName = "DialogOverlay"
 const DialogContent = React.forwardRef(({ className, children, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
-    <DialogPrimitive.Content ref={ref} className={cn(
+    <DialogPrimitive.Content ref={ref} style={{ transformOrigin: 'calc(var(--zk-asal-x, 50vw) - 50vw + 50%) calc(var(--zk-asal-y, 50vh) - 50vh + 50%)' }} className={cn(
       "fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-line bg-card p-5 shadow-pop animate-content-in",
       className
     )} {...props}>

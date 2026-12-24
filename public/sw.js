@@ -1,8 +1,8 @@
 // Service worker minimal Kerja Sama (PWA): cache shell aplikasi saat install,
 // stale-while-revalidate untuk aset same-origin, network-first untuk navigasi.
 // Data (localStorage / Supabase) TIDAK pernah di-cache di sini.
-const CACHE = 'kerja-sama-v2'
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
+const CACHE = 'kerja-sama-v3'
+const CORE = ['/', '/index.html', '/theme-init.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-512-maskable.png']
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()))

@@ -16,6 +16,7 @@ export default function Features() {
   const [db, setDb] = useState(loadDB())
   const user = currentUser()
   const toggle = key => {
+    if (user.role !== 'admin') return
     const next = {...db, features:{...db.features, [key]:!db.features[key]}}
     saveDB(next); setDb(next)
     window.dispatchEvent(new Event('zk-features-changed'))
