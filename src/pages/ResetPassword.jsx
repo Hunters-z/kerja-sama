@@ -25,16 +25,18 @@ export default function ResetPassword() {
     let done = false
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (done) return
-      if (session && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+      const dariLinkReset = /[?&#](code=|type=recovery)/.test(window.location.href)
+      if (session && (event === 'PASSWORD_RECOVERY' || (dariLinkReset && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')))) {
         done = true
         setView('ready')
       }
     })
+    const dariLinkReset = /[?&#](code=|type=recovery)/.test(window.location.href)
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (done) return
-      if (session) { done = true; setView('ready') }
+      if (session && dariLinkReset) { done = true; setView('ready') }
     })
-    const t = setTimeout(() => { if (!done) { done = true; setView('invalid') } }, 3000)
+    const t = setTimeout(() => { if (!done) { done = true; setView('invalid') } }, 8000)
     return () => { done = true; clearTimeout(t); subscription.unsubscribe() }
   }, [sbMode])
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams, Navigate } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { showToast } from '@/lib/toast.js'
 import { isoLocalDate } from '@/lib/format.js'
@@ -46,7 +46,8 @@ export default function Chat() {
   const [db, setDb] = useState(loadDB())
   const user = currentUser()
   const nav = useNavigate()
-  const [activeChannelId, setActiveChannelId] = useState('ch-umum')
+  const [sp] = useSearchParams()
+  const [activeChannelId, setActiveChannelId] = useState(sp.get('ch') || 'ch-umum')
   const [mobileShowThread, setMobileShowThread] = useState(false)
   const [text, setText] = useState('')
   const [file, setFile] = useState(null)
@@ -116,7 +117,8 @@ export default function Chat() {
     if (pollMode) {
       const opts = [...new Set(pollOpts.map(o => o.trim()).filter(Boolean))]
       if (!pollQ.trim() || opts.length < 2) return
-      const next = { ...db, polls: [...(db.polls || []), { id: 'p' + Date.now(), teamId: user.teamId, channelId: activeChannelId, q: pollQ, options: opts, votes: {}, by: user.name, byId: user.id, closed: false }] }
+      const poll = { id: 'p' + Date.now(), teamId: user.teamId, channelId: activeChannelId, q: pollQ, options: opts, votes: {}, by: user.name, byId: user.id, closed: false }
+      const next = { ...db, polls: [...(db.polls || []), poll], messages: [...db.messages, { id:'m'+Date.now()+'p', teamId:user.teamId, channelId:activeChannelId, userId:user.id, name:user.name, role:'Anggota', text:'', pollId:poll.id, file:null, at:new Date().toISOString(), replyTo:null, reactions:[], readBy:[user.id] }] }
       logAct(next, { name: user.name, teamId: user.teamId }, 'membuat voting di kanal #' + namaKanal(activeChannel), 'vote')
       persist(next); setPollQ(''); setPollOpts(['', '']); setPollMode(false)
       return
@@ -352,7 +354,7 @@ export default function Chat() {
                       <p className="mt-0.5 text-sm text-ink/90 leading-relaxed whitespace-pre-line">{m.text}</p>
 
                       {m.file && (
-                        <a href={m.file.data} download={m.file.name} className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold border border-line bg-subtle hover:bg-canvas transition-colors duration-200">
+                        <a href={/^data:(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/(msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-(excel|powerpoint)));base64,/.test(m.file.data||'') ? m.file.data : '#'} download={m.file.name} className="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold border border-line bg-subtle hover:bg-canvas transition-colors duration-200">
                           <FileText className="w-4 h-4" strokeWidth={1.5} />
                           {m.file.name}
                           {m.file.size != null && <span className="font-normal text-dim">· {fmtSize(m.file.size)}</span>}

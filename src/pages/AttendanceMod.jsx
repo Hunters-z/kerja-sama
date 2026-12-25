@@ -31,8 +31,10 @@ export default function AttendanceMod() {
   const [attLoading, setAttLoading] = useState(sbMode)
   const [attError, setAttError] = useState('')
   const [nameById, setNameById] = useState({})
-  const list = sbMode ? att : db.attendance
-  const mine = list.find(a=>a.userId===user.id && new Date(a.in).toDateString()===today)
+  const list = sbMode ? att : (db.attendance||[]).filter(a=>!a.teamId || a.teamId===user.teamId)
+  const mineToday = list.find(a=>a.userId===user.id && new Date(a.in).toDateString()===today)
+  const mineOpen = [...list].filter(a=>a.userId===user.id && !a.out).sort((x,y)=>y.in-x.in)[0]
+  const mine = mineToday || mineOpen
 
   useEffect(() => {
     if (!sbMode) return
@@ -83,9 +85,9 @@ export default function AttendanceMod() {
     const fresh = loadDB()
     const now = Date.now()
     let next
-    const cur = fresh.attendance.find(a=>a.userId===user.id && new Date(a.in).toDateString()===today)
+    const cur = [...fresh.attendance].filter(a=>a.userId===user.id && (!a.teamId||a.teamId===user.teamId) && !a.out).sort((x,y)=>y.in-x.in)[0] || fresh.attendance.find(a=>a.userId===user.id && new Date(a.in).toDateString()===today)
     if (!cur) {
-      next = {...fresh, attendance:[...fresh.attendance, {userId:user.id, in:now, out:null, methodIn:method}]}
+      next = {...fresh, attendance:[...fresh.attendance, {userId:user.id, teamId:user.teamId, in:now, out:null, methodIn:method}]}
     } else if (!cur.out) {
       next = {...fresh, attendance:fresh.attendance.map(a=>a===cur?{...a, out:now, methodOut:method}:a)}
     } else return
@@ -143,7 +145,7 @@ export default function AttendanceMod() {
         <div className="text-inksoft text-[13px]">{attLoading ? 'Memuat daftar hadir online…' : mine ? (mine.out ? `Absensi hari ini lengkap (masuk: ${methodLabel(mine.methodIn)||'—'}, pulang: ${methodLabel(mine.methodOut)||'—'})` : `Masuk ${new Date(mine.in).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})} (${methodLabel(mine.methodIn)||'—'}) — tinggal absen pulang`) : 'Belum absen hari ini'}</div>
         {attError && <p className="text-xs text-red mt-2">{attError}</p>}
         {!verifying ? (
-          <Button onClick={()=>{ setVerifying(true); setErr(''); setPw('') }} disabled={attLoading || !!(mine&&mine.out)} className="w-full h-12 mt-3 text-sm">
+          <Button onClick={()=>{ setVerifying(true); setErr(''); setPw('') }} disabled={attLoading || !!attError || !!(mine&&mine.out)} className="w-full h-12 mt-3 text-sm">
             {mine ? (mine.out ? 'Selesai' : 'Absen pulang') : 'Absen masuk'}
           </Button>
         ) : (
@@ -160,7 +162,7 @@ export default function AttendanceMod() {
               placeholder="Kata sandi Anda" className="w-full h-11 px-3 rounded-lg border border-line bg-surface text-ink text-sm outline-none" />
             <Button onClick={verifyPassword} disabled={busy} variant="outline" className="w-full h-11 mt-2 text-sm">Verifikasi dengan kata sandi</Button>
             {err && <p className="text-xs text-red mt-2">{err}</p>}
-            <button onClick={()=>{ setVerifying(false); setErr(''); setPw('') }} className="w-full mt-2 text-xs text-inksoft hover:text-ink font-semibold py-1">Batal</button>
+            <button onClick={()=>{ setVerifying(false); setErr(''); setPw(''); setBusy(false) }} className="w-full mt-2 text-xs text-inksoft hover:text-ink font-semibold py-1">Batal</button>
           </div>
         )}
       </Card>

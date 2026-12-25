@@ -36,6 +36,7 @@ export default function Projects() {
     persist(next); setModal(false); setForm({ name:'', description:'', deadline:'' })
   }
   const delProject = p => {
+    if (user.role !== 'admin') { showToast('Hanya admin tim yang bisa menghapus proyek.'); return }
     if (!confirm('Hapus proyek "'+p.name+'"? Tugas di dalamnya menjadi Operasional.')) return
     const next = { ...db, projects: db.projects.filter(x=>!(x.id===p.id && x.teamId===user.teamId)),
       tasks: db.tasks.map(t=>(t.teamId===user.teamId && (t.project||'')===p.name)?{...t,project:'Operasional'}:t) }

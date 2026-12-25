@@ -160,6 +160,13 @@ delete from teams where id = 'T-DEMO';
 
 Tugas/dokumen demo di tim sungguhan yang masih atas nama akun demo (`u1`/`u2`, PIC "Admin Lapangan") diperbaiki otomatis oleh aplikasi saat Dashboard dibuka (dialihkan ke pendiri tim) — tidak perlu SQL tambahan.
 
+## 1d. Migrasi audit 25 Des 2026 (database yang sudah jalan)
+
+Jalankan di SQL Editor Supabase (aman diulang, tidak menghapus data):
+1. `drop policy if exists "activity update" on activity; drop policy if exists "activity delete" on activity;` (riwayat jadi append-only).
+2. Buat trigger `attendance_force_server_time` dari `supabase.sql` terbaru (waktu absen dipaksa server, tidak bisa backdate).
+3. `CREATE OR REPLACE register_member` dari `supabase.sql` terbaru beserta grant/revoke-nya (ID tim salah ketik kini error `team_not_found`, tidak lagi diam-diam membuat tim baru).
+
 ## 2. Setup Environment Variables
 1. Copy file `.env.example` menjadi `.env`:
    ```bash

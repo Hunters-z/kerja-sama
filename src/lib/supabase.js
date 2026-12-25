@@ -68,6 +68,7 @@ async function ensureProfileRow(authUser) {
   if (data.error) {
     switch (data.error) {
       case 'username_taken': return { error: 'Username sudah dipakai' }
+      case 'team_not_found': return { error: 'ID tim tidak ditemukan. Periksa lagi, atau kosongkan ID tim untuk membuat tim baru.' }
       case 'email_taken': return { error: 'Email sudah terdaftar' }
       case 'not_authenticated': return { error: 'Sesi berakhir — masuk lagi' }
       case 'invalid_input':
@@ -144,7 +145,7 @@ function mirrorLocalSession(user) {
   try {
     const db = loadDB()
     const i = db.users.findIndex(x => x.id === user.id)
-    const local = { id: user.id, name: user.name, username: user.username, email: user.email || '', password: user.password || '', role: user.role, teamId: user.team_id || user.teamId, status: user.status || 'active', credId: user.cred_id || user.credId || null }
+    const local = { id: user.id, name: user.name, username: user.username, email: user.email || '', password: '', role: user.role, teamId: user.team_id || user.teamId, status: user.status || 'active', credId: user.cred_id || user.credId || null }
     if (i >= 0) db.users[i] = { ...db.users[i], ...local }
     else db.users.push(local)
     if (!db.teams.some(t => t.id === local.teamId)) db.teams.push({ id: local.teamId, name: 'Tim ' + local.teamId, adminId: user.id })
@@ -350,6 +351,7 @@ export async function register({ name, username, email, password, teamId }) {
       return { error: 'Username sudah dipakai' }
     }
     const teamExists = teamId && db.teams.some(t => t.id === teamId)
+    if (teamId && !teamExists) return { error: 'ID tim tidak ditemukan. Periksa lagi, atau kosongkan ID tim untuk membuat tim baru.' }
     const tid = teamExists ? teamId : randomTeamId()
     const uid = 'u' + Date.now()
     const newUser = {
@@ -585,7 +587,8 @@ export async function checkSupabasePassword(password) {
 // agar pemanggil tidak berubah; RPC memakai UID dari sesi.
 export async function saveCredId(userId, credId) {
   if (!isSupabaseMode()) return
-  await supabase.rpc('set_own_cred_id', { p_cred_id: credId })
+  const { error } = await supabase.rpc('set_own_cred_id', { p_cred_id: credId })
+  if (error) throw error
 }
 
 // Daftarkan fingerprint + buat brankas sesi terenkripsi (mode Supabase).

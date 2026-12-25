@@ -2,6 +2,7 @@ import { NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-route
 import { currentUser, logout, loadDB, saveDB, logAct } from '@/lib/db.js'
 import { fmtDate, roleLabel, isoLocalDate } from '@/lib/format.js'
 import { teamPct, PROGRES_JELAS } from '@/lib/progress.js'
+import { searchAll } from '@/lib/workspace.js'
 import { logout as sbLogout, isSupabaseMode, fingerprintLockNeeded, lockFingerprintVault, disableFingerprintVault } from '@/lib/supabase'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
@@ -43,6 +44,12 @@ const DOC_TEMPLATES = [
     blocks:[{type:'h1',content:'Latar belakang dan sasaran'},{type:'paragraph',content:'Masalah yang diselesaikan dan hasil akhir yang diharapkan.'},{type:'h2',content:'Milestones'},{type:'bullet',content:'Minggu 1: Perencanaan'},{type:'bullet',content:'Minggu 2: Implementasi'}] },
   { icon:'check-square', name:'Daftar periksa harian', category:'Pribadi',
     blocks:[{type:'h1',content:'Prioritas utama hari ini'},{type:'todo',checked:false,content:'Selesaikan pekerjaan paling krusial'},{type:'todo',checked:false,content:'Tinjau pesan masuk dan tindak lanjuti'}] },
+  { icon:'book-open', name:'Catatan harian tim', category:'Harian',
+    blocks:[{type:'h1',content:'Hari ini'},{type:'paragraph',content:'Yang dikerjakan hari ini, tautkan halaman terkait dengan [[Judul Halaman]].'},{type:'h2',content:'Besok'},{type:'todo',checked:false,content:'Rencana besok'}] },
+  { icon:'layers', name:'Wiki tim', category:'Pengetahuan',
+    blocks:[{type:'h1',content:'Tentang topik ini'},{type:'paragraph',content:'Penjelasan utama. Hubungkan ke [[SOP dan panduan kerja]] atau halaman lain yang relevan.'},{type:'h2',content:'Tautan terkait'},{type:'bullet',content:'[[Ringkasan proyek]]'}] },
+  { icon:'target', name:'Catatan keputusan', category:'Keputusan',
+    blocks:[{type:'h1',content:'Keputusan'},{type:'paragraph',content:'Apa yang diputuskan dan alasannya.'},{type:'h2',content:'Dampak dan tindak lanjut'},{type:'todo',checked:false,content:'Tindak lanjut keputusan — PIC dan tenggat'}] },
 ]
 
 export { DOC_TEMPLATES }
@@ -131,11 +138,12 @@ export default function Shell() {
 
   const results = useMemo(() => {
     const q = searchQ.toLowerCase().trim()
-    if (!q) return { pages: [], tasks: [], docs: [] }
+    if (!q) return { pages: [], items: [] }
     return {
       pages: nav.filter(n=>n.name.toLowerCase().includes(q)).slice(0,5),
-      tasks: user ? db.tasks.filter(t=>t.teamId===user.teamId && String(t.title||'').toLowerCase().includes(q)).slice(0,6) : [],
-      docs: user ? (db.docs||[]).filter(d=>d.teamId===user.teamId && String(d.title||'').toLowerCase().includes(q)).slice(0,4) : [],
+      // Cari semua: tugas, isi halaman, proyek, voting, diskusi,
+      // pengumuman, laporan, snippet, anggota — selalu satu tim.
+      items: user ? searchAll(db, user.teamId, q) : [],
     }
     // eslint-disable-next-line
   }, [searchQ, searchOpen])
@@ -161,7 +169,7 @@ export default function Shell() {
     <div className="flex h-[100dvh] w-full overflow-hidden bg-canvas">
       {drawer && <div onClick={()=>setDrawer(false)} className="fixed inset-0 z-40 bg-zinc-950/30 animate-overlay-in lg:hidden" />}
       {/* Sidebar */}
-      <aside className={'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:static ' +
+      <aside className={'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface transition-transform duration-300 ease-out lg:static ' +
         (drawer ? 'translate-x-0' : '-translate-x-full lg:translate-x-0') + (collapsed ? ' lg:w-16' : '')}>
         <div className="flex h-14 items-center justify-between border-b border-line px-4">
           <div className="flex items-center gap-2 overflow-hidden">
@@ -181,7 +189,7 @@ export default function Shell() {
         <div className="p-3 space-y-2">
           <button onClick={bukaCari}
             className={'flex w-full items-center rounded-lg border border-line bg-canvas py-1.5 text-xs text-inksoft hover:bg-subtle transition-colors duration-200 ' + (collapsed?'justify-center px-0':'justify-between px-3')}>
-            <span className="flex items-center gap-2"><Search className="h-3.5 w-3.5 text-dim" strokeWidth={1.5}/>{!collapsed && 'Cari tugas, dokumen…'}</span>
+            <span className="flex items-center gap-2"><Search className="h-3.5 w-3.5 text-dim" strokeWidth={1.5}/>{!collapsed && 'Cari semua…'}</span>
             {!collapsed && <kbd className="rounded border border-line bg-surface px-1.5 font-mono text-xs text-dim">Ctrl K</kbd>}
           </button>
           <button onClick={()=>nav2('/dokumen?new=1')}
@@ -214,7 +222,7 @@ export default function Shell() {
             <p className="mt-1.5 text-[11px] leading-snug text-dim">{PROGRES_JELAS}</p>
           </div>}
           <div className="flex items-center justify-between gap-1">
-            {!collapsed && <span className="flex items-center gap-2 text-xs text-inksoft"><span className="h-1.5 w-1.5 rounded-full bg-green-700"/>{isSupabaseMode() ? 'Tersimpan di Supabase' : 'Tersimpan di perangkat ini'}</span>}
+            {!collapsed && <span className="flex items-center gap-2 text-xs text-inksoft"><span className="h-1.5 w-1.5 rounded-full bg-green-700"/>{isSupabaseMode() ? 'Sebagian tersimpan di Supabase' : 'Tersimpan di perangkat ini'}</span>}
             <div className={'flex items-center gap-1 ' + (collapsed?'w-full justify-center':'')}>
               <button onClick={async ()=>{
                 if (isSupabaseMode()) {
@@ -346,7 +354,7 @@ export default function Shell() {
           className="relative z-10 w-full max-w-lg rounded-xl border border-line bg-surface shadow-float overflow-hidden">
           <div className="flex items-center border-b border-line px-4 py-3">
             <Search className="h-4 w-4 text-dim mr-3" strokeWidth={1.5}/>
-            <input ref={searchRef} value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="Cari tugas, pengingat, dokumen…" className="w-full bg-transparent text-sm focus:outline-none"/>
+            <input ref={searchRef} value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="Cari semua: tugas, halaman, proyek, diskusi…" className="w-full bg-transparent text-sm focus:outline-none"/>
             <button onClick={()=>setSearchOpen(false)} className="font-mono text-xs text-dim hover:text-ink">ESC</button>
           </div>
           <div className="max-h-72 overflow-y-auto p-2 space-y-1">
@@ -356,19 +364,18 @@ export default function Shell() {
                 transition={{ duration: DURASI.masuk, ease: EASE_KELUAR, delay: Math.min(i, 6) * 0.05 }}
                 onClick={()=>{nav2(p.to); setSearchOpen(false)}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
                 <p.icon className="h-4 w-4 text-inksoft" strokeWidth={1.5}/><span className="font-medium">{p.name}</span></motion.button>)}</>}
-            {results.tasks.length>0 && <><div className="px-3 pt-2 pb-1 text-xs font-medium text-dim">Tugas & tenggat</div>
-              {results.tasks.map((t,i)=><motion.button key={t.id} data-pegas-motion="" whileTap={{ scale: SKALA_TEKAN, transition: PEGAS_TOMBOL }}
-                initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: DURASI.masuk, ease: EASE_KELUAR, delay: Math.min(i, 6) * 0.05 }}
-                onClick={()=>{nav2('/tugas?open='+t.id); setSearchOpen(false)}} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
-                <span className="font-medium truncate">{t.title}</span><span className="font-mono text-xs text-inksoft">{fmtDate(t.deadline)}</span></motion.button>)}</>}
-            {results.docs.length>0 && <><div className="px-3 pt-2 pb-1 text-xs font-medium text-dim">Dokumen</div>
-              {results.docs.map((d,i)=><motion.button key={d.id} data-pegas-motion="" whileTap={{ scale: SKALA_TEKAN, transition: PEGAS_TOMBOL }}
-                initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: DURASI.masuk, ease: EASE_KELUAR, delay: Math.min(i, 6) * 0.05 }}
-                onClick={()=>{nav2('/dokumen?id='+d.id); setSearchOpen(false)}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
-                <FileText className="h-4 w-4 text-inksoft" strokeWidth={1.5}/><span className="font-medium truncate">{d.title}</span></motion.button>)}</>}
-            {searchQ && !results.pages.length && !results.tasks.length && !results.docs.length &&
+            {results.items.length>0 && [...new Set(results.items.map(r=>r.kind))].map(kind=>(
+              <div key={kind}>
+                <div className="px-3 pt-2 pb-1 text-xs font-medium text-dim">{kind}</div>
+                {results.items.filter(r=>r.kind===kind).map((r,i)=><motion.button key={kind+i+r.to+r.label} data-pegas-motion="" whileTap={{ scale: SKALA_TEKAN, transition: PEGAS_TOMBOL }}
+                  initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: DURASI.masuk, ease: EASE_KELUAR, delay: Math.min(i, 6) * 0.05 }}
+                  onClick={()=>{nav2(r.to); setSearchOpen(false)}} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs hover:bg-subtle">
+                  <span className="font-medium truncate">{r.label}</span>
+                  {r.sub && <span className="shrink-0 max-w-[45%] truncate text-dim">{r.sub}</span>}</motion.button>)}
+              </div>
+            ))}
+            {searchQ && !results.pages.length && !results.items.length &&
               <p className="p-6 text-center text-xs text-dim">Tidak ada hasil untuk "{searchQ}"</p>}
           </div>
         </motion.div>

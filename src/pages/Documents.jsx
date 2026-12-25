@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { Navigate } from 'react-router-dom'
 import { useSearchParams } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { DOC_TEMPLATES } from '@/components/Shell.jsx'
 import { fmtTimestamp } from '@/lib/format.js'
-import { FileText, BookOpen, Target, Briefcase, ClipboardList, Lightbulb, Layers, Folder, CheckSquare, CalendarDays, Compass, ShieldCheck, Bookmark, Award, Cpu, Users, Trash2, ChevronUp, ChevronDown, Info, Plus, Shapes, Check, X } from 'lucide-react'
+import { outgoingLinks, buildGraph, backlinks } from '@/lib/workspace.js'
+import { FileText, BookOpen, Target, Briefcase, ClipboardList, Lightbulb, Layers, Folder, CheckSquare, CalendarDays, Compass, ShieldCheck, Bookmark, Award, Cpu, Users, Trash2, ChevronUp, ChevronDown, Info, Plus, Shapes, Check, X, Network, Table2, Link2, Search } from 'lucide-react'
 
 const ICONS = ['file-text','book-open','target','briefcase','clipboard-list','lightbulb','layers','folder','check-square','calendar','compass','shield-check','bookmark','award','cpu']
 const ICON_MAP = { 'file-text':FileText, 'book-open':BookOpen, 'target':Target, 'briefcase':Briefcase, 'clipboard-list':ClipboardList,
@@ -15,10 +17,19 @@ export default function Documents() {
   const [sp, setSp] = useSearchParams()
   const [db, setDb] = useState(loadDB())
   const user = currentUser()
-  const docs = (db.docs||[]).filter(d=>d.teamId===user.teamId)
+  const docs = user ? (db.docs||[]).filter(d=>d.teamId===user.teamId) : []
   const [activeId, setActiveId] = useState(sp.get('id') || (sp.get('new') ? '' : docs[0]?.id || ''))
   const [tplOpen, setTplOpen] = useState(!!sp.get('new'))
   const [iconOpen, setIconOpen] = useState(false)
+  const [mode, setMode] = useState(sp.get('view') || 'halaman') // halaman | graf | tabel
+  const [cari, setCari] = useState('')
+  const [urut, setUrut] = useState('baru')
+  useEffect(() => { // sinkron query-param saat navigasi di halaman yang sama (cari-semua/sidebar)
+    if (sp.get('id')) { setActiveId(sp.get('id')); setMode('halaman') }
+    if (sp.get('new')) setTplOpen(true)
+    if (['halaman','graf','tabel'].includes(sp.get('view'))) setMode(sp.get('view'))
+  }, [sp])
+  if (!user) return <Navigate to="/login" replace />
   const active = docs.find(d=>d.id===activeId) || null
   // Dokumen lama tanpa blocks (mis. Quick Note versi lama) dinormalisasi di loadDB,
   // tapi tetap dijaga di sini: editor tidak pernah membaca .blocks/.title dari null.
@@ -32,7 +43,7 @@ export default function Documents() {
       pic:user.name, updatedAt:new Date().toISOString(), blocks:(tpl.blocks||[]).map((b,i)=>({...b, id:'b'+Date.now()+'-'+i})) }
     const next = {...db, docs:[...(db.docs||[]), d]}
     log(next, 'membuat dokumen "'+d.title+'"')
-    persist(next); setTplOpen(false); setActiveId(d.id); setSp({})
+    persist(next); setTplOpen(false); setActiveId(d.id); setMode('halaman'); setSp({})
   }
   const updateDoc = patch => {
     if (!active) return
@@ -50,13 +61,84 @@ export default function Documents() {
   const moveBlock = (idx, dir) => { const t = idx+dir; if (t<0 || t>=blocks.length) return
     const nb=[...blocks]; [nb[idx],nb[t]]=[nb[t],nb[idx]]; updateDoc({blocks:nb}) }
 
+  // Tautan [[Judul]]: buka halaman tujuan, atau buat halamannya bila
+  // belum ada (ala Obsidian) — judul persis seperti yang ditulis.
+  const openLink = title => {
+    const tujuan = docs.find(d => d.title.trim().toLowerCase() === title.trim().toLowerCase())
+    if (tujuan) { setActiveId(tujuan.id); setMode('halaman'); return }
+    const d = { id:'d'+Date.now(), teamId:user.teamId, icon:'file-text', title:title.trim(), category:'Umum',
+      pic:user.name, updatedAt:new Date().toISOString(),
+      blocks:[{ id:'b'+Date.now(), type:'paragraph', content:'' }] }
+    const next = {...db, docs:[...(db.docs||[]), d]}
+    log(next, 'membuat halaman "'+d.title+'" dari tautan')
+    persist(next); setActiveId(d.id); setMode('halaman')
+  }
+  const modeBar = (
+    <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start">
+      {[['halaman','Halaman'],['graf','Graf'],['tabel','Tabel']].map(([k,l])=>(
+        <button key={k} onClick={()=>setMode(k)} className={'flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200 '+(mode===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
+          {k==='graf' && <Network className="h-3.5 w-3.5" strokeWidth={1.5}/>}{k==='tabel' && <Table2 className="h-3.5 w-3.5" strokeWidth={1.5}/>}{l}</button>
+      ))}
+    </div>
+  )
+  if (mode==='graf') return (
+    <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-xl font-semibold text-ink">Graf halaman</h1>
+        <p className="text-xs text-inksoft">Hubungan antarhalaman dari tautan [[Judul]]. Ketuk titik untuk membuka; titik putus-putus belum dibuat, ketuk untuk membuatnya.</p></div>
+        {modeBar}
+      </div>
+      <GraphView docs={docs} onOpen={openLink} onOpenId={id=>{setActiveId(id);setMode('halaman')}}/>
+      {tplOpen && <TemplateModal onClose={()=>setTplOpen(false)} onPick={createDoc}/>}
+    </div>
+  )
+  if (mode==='tabel') {
+    const q = cari.trim().toLowerCase()
+    const rows = docs.filter(d=>!q || (d.title+' '+d.category+' '+d.pic).toLowerCase().includes(q))
+      .slice().sort((a,b)=> urut==='judul' ? a.title.localeCompare(b.title) : String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    return (
+    <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-xl font-semibold text-ink">Database halaman</h1>
+        <p className="text-xs text-inksoft">Semua halaman sebagai tabel: kategori, PIC, tautan keluar, dan disebut di halaman lain.</p></div>
+        {modeBar}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <label className="flex flex-1 min-w-52 items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
+          <Search className="h-3.5 w-3.5 text-dim" strokeWidth={1.5}/>
+          <input value={cari} onChange={e=>setCari(e.target.value)} placeholder="Saring halaman…" className="w-full bg-transparent text-xs focus:outline-none"/></label>
+        <select value={urut} onChange={e=>setUrut(e.target.value)} className="field !w-auto">
+          <option value="baru">Terbaru diubah</option><option value="judul">Judul A–Z</option></select>
+        <button onClick={()=>setTplOpen(true)} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Halaman baru</button>
+      </div>
+      <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden"><div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs">
+          <thead><tr className="border-b border-line bg-canvas font-semibold text-dim">
+            <th className="py-3 px-4">Judul</th><th className="py-3 px-3">Kategori</th><th className="py-3 px-3">PIC</th>
+            <th className="py-3 px-3">Tautan keluar</th><th className="py-3 px-3">Disebut di</th><th className="py-3 px-4 text-right">Diperbarui</th></tr></thead>
+          <tbody className="divide-y divide-line">
+            {rows.map(d=>(<tr key={d.id} onClick={()=>{setActiveId(d.id); setMode('halaman')}} className="hover:bg-canvas cursor-pointer">
+              <td className="py-3 px-4 font-medium text-ink">{d.title}</td>
+              <td className="py-3 px-3 text-inksoft">{d.category}</td><td className="py-3 px-3 text-inksoft">{d.pic}</td>
+              <td className="py-3 px-3 font-mono">{outgoingLinks(d).length}</td>
+              <td className="py-3 px-3 font-mono">{backlinks(docs,d).length}</td>
+              <td className="py-3 px-4 text-right font-mono text-inksoft">{/T\d{2}:\d{2}/.test(String(d.updatedAt||'')) ? fmtTimestamp(d.updatedAt) : (d.updatedAt||'—')}</td></tr>))}
+          </tbody></table></div>
+        {rows.length===0 && <p className="p-8 text-center text-xs text-dim">Tidak ada halaman yang cocok.</p>}
+      </div>
+      {tplOpen && <TemplateModal onClose={()=>setTplOpen(false)} onPick={createDoc}/>}
+    </div>
+    )
+  }
+
   // Tanpa dokumen aktif (termasuk ?new=1 dan dokumen rusak): tampilkan daftar +
   // modal template, JANGAN render editor — editor membaca active.title/blocks.
   if (!active) return (
     <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-ink">Dokumen dan catatan</h1>
-        <button onClick={()=>setTplOpen(true)} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Dokumen baru</button>
+        <div className="flex items-center gap-2">{modeBar}
+        <button onClick={()=>setTplOpen(true)} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Dokumen baru</button></div>
       </div>
       {docs.length===0 ? <div className="rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
         <FileText className="h-6 w-6 mx-auto mb-2" strokeWidth={1.5}/>Belum ada dokumen. Buat dari template untuk mulai.</div> :
@@ -77,7 +159,7 @@ export default function Documents() {
         <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
           <div className="p-5 sm:p-8 lg:p-10">
             <div className="flex items-center justify-between gap-2 mb-5 text-xs">
-              <button onClick={()=>{setActiveId(''); setSp({})}} className="text-[13px] font-medium text-inksoft hover:text-ink">← Semua dokumen</button>
+              <div className="flex items-center gap-3"><button onClick={()=>{setActiveId(''); setSp({})}} className="text-[13px] font-medium text-inksoft hover:text-ink">← Semua dokumen</button>{modeBar}</div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs text-dim flex items-center gap-1"><Check className="h-3 w-3 text-green-700" strokeWidth={2}/> Tersimpan</span>
                 <button onClick={delDoc} className="text-dim hover:text-lapangan"><Trash2 className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
@@ -138,6 +220,25 @@ export default function Documents() {
               ))}
             </div>
 
+            <div className="mt-6 rounded-lg border border-line bg-canvas p-3 text-xs space-y-3">
+              <p className="flex items-center gap-1.5 font-semibold text-ink"><Link2 className="h-3.5 w-3.5" strokeWidth={1.5}/>Tautan halaman</p>
+              <p className="text-inksoft">Tulis <span className="font-mono">[[Judul Halaman]]</span> di blok mana pun untuk menaut ke halaman lain. Halaman yang belum ada dibuat saat tautannya diketuk.</p>
+              <div>
+                <p className="mb-1.5 font-medium text-dim">Menaut ke</p>
+                {outgoingLinks(active).length===0 ? <p className="text-dim">Belum ada tautan keluar.</p> :
+                <div className="flex flex-wrap gap-1.5">{outgoingLinks(active).map(l=>{
+                  const ada = docs.some(d=>d.title.trim().toLowerCase()===l.title.trim().toLowerCase())
+                  return <button key={l.title} onClick={()=>openLink(l.title)} title={ada?'Buka halaman':'Buat halaman ini'}
+                    className={'rounded-md border px-2.5 py-1 font-medium transition-colors duration-200 '+(ada?'border-line bg-surface text-ink hover:border-dim/60':'border-dashed border-line bg-transparent text-inksoft hover:text-ink')}>{l.alias}{ada?'':' +'}</button>})}</div>}
+              </div>
+              <div>
+                <p className="mb-1.5 font-medium text-dim">Disebut di halaman lain</p>
+                {backlinks(docs,active).length===0 ? <p className="text-dim">Belum disebut di halaman mana pun.</p> :
+                <div className="flex flex-wrap gap-1.5">{backlinks(docs,active).map(d=>(
+                  <button key={d.id} onClick={()=>setActiveId(d.id)} className="rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-ink hover:border-dim/60 transition-colors duration-200">{d.title}</button>))}</div>}
+              </div>
+            </div>
+
             <div className="mt-6 pt-4 border-t border-dashed border-line">
               <div className="flex flex-wrap gap-1.5">
                 {[['h2','+ Sub-judul'],['paragraph','+ Paragraf'],['todo','+ Daftar periksa'],['bullet','+ Poin'],['callout','+ Sorotan'],['divider','+ Garis']].map(([t,l])=>(
@@ -180,5 +281,33 @@ function TemplateModal({onClose, onPick}) {
         )})}
       </div>
     </div>
+  </div>
+}
+
+function GraphView({docs, onOpen, onOpenId}) {
+  const { nodes, edges } = buildGraph(docs)
+  if (!nodes.length) return <div className="rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
+    Belum ada halaman. Buat halaman lalu tulis [[Judul Halaman]] di isinya untuk menghubungkan.</div>
+  const W = 720, H = 440, cx = W/2, cy = H/2
+  const R = Math.min(cx, cy) - 70
+  const pos = new Map(nodes.map((n,i)=>{
+    if (nodes.length===1) return [n.id, {x:cx, y:cy}]
+    const a = (i / nodes.length) * Math.PI * 2 - Math.PI/2
+    return [n.id, { x: cx + Math.cos(a)*R, y: cy + Math.sin(a)*R }]
+  }))
+  const degree = id => edges.filter(e=>e.from===id||e.to===id).length
+  return <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-x-auto">
+    <svg viewBox={'0 0 '+W+' '+H} className="min-w-[560px] w-full" role="img" aria-label="Graf hubungan halaman">
+      {edges.map((e,i)=>{ const a=pos.get(e.from), b=pos.get(e.to); if(!a||!b) return null
+        return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="stroke-line" strokeWidth="1.5"/> })}
+      {nodes.map(n=>{ const p=pos.get(n.id); const r=7+Math.min(8, degree(n.id)*2)
+        return <g key={n.id} onClick={()=>n.missing?onOpen(n.title):onOpenId(n.id)} className="cursor-pointer">
+          <circle cx={p.x} cy={p.y} r={r} strokeWidth="1.5" strokeDasharray={n.missing?'4 3':undefined}
+            className={n.missing ? 'fill-canvas stroke-dim' : 'fill-ink stroke-ink'}/>
+          <text x={p.x} y={p.y+r+16} textAnchor="middle" fontSize="12"
+            className={n.missing ? 'fill-dim' : 'fill-ink'}>{n.title.length>26 ? n.title.slice(0,25)+'…' : n.title}</text>
+        </g> })}
+    </svg>
+    <p className="border-t border-line px-4 py-2.5 font-mono text-xs text-dim">{nodes.filter(n=>!n.missing).length} halaman · {edges.length} tautan · {nodes.filter(n=>n.missing).length} belum dibuat</p>
   </div>
 }

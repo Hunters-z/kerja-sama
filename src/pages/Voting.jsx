@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtDate } from '@/lib/format.js'
 import { Plus, Vote, Lock, Unlock } from 'lucide-react'
+import { Navigate, useSearchParams } from 'react-router-dom'
+import { showToast } from '@/lib/toast.js'
+import { isoLocalDate } from '@/lib/format.js'
 
 export default function Voting() {
   const [db, setDb] = useState(loadDB())
@@ -9,12 +12,14 @@ export default function Voting() {
   const [modal, setModal] = useState(false)
   const [form, setForm] = useState({ q:'', options:['',''], deadline:'' })
 
+  const [sp] = useSearchParams()
+  if (!user) return <Navigate to="/login" replace />
   const persist = next => { saveDB(next); setDb(next) }
   const polls = (db.polls||[]).filter(p=>p.teamId===user.teamId).slice().reverse()
 
   const vote = (pollId, optIdx) => {
     const target = (db.polls||[]).find(p=>p.id===pollId)
-    if (!target || target.teamId!==user.teamId || target.closed) return
+    if (!target || target.teamId!==user.teamId || target.closed || (target.deadline && String(target.deadline).slice(0,10) < isoLocalDate())) { if (target?.deadline) showToast('Voting sudah lewat batas waktu.'); return }
     const next = { ...db, polls:db.polls.map(p=>p.id===pollId ? {...p, votes:{...p.votes, [user.id]:optIdx}} : p) }
     logAct(next, {name:user.name, teamId:user.teamId}, 'memberikan suara pada voting', 'vote')
     persist(next)
@@ -31,7 +36,7 @@ export default function Voting() {
   const create = e => {
     e.preventDefault()
     const opts = [...new Set(form.options.map(o=>o.trim()).filter(Boolean))]
-    if (!form.q.trim() || opts.length<2) return
+    if (!form.q.trim() || opts.length<2) { showToast('Isi pertanyaan dan minimal 2 pilihan berbeda.'); return }
     const next = { ...db, polls:[...(db.polls||[]), { id:'p'+Date.now(), teamId:user.teamId, q:form.q.trim(), options:opts, votes:{}, by:user.name, byId:user.id, closed:false, deadline:form.deadline }] }
     logAct(next, {name:user.name, teamId:user.teamId}, 'membuat voting "'+form.q.trim()+'"', 'vote')
     persist(next); setModal(false); setForm({ q:'', options:['',''], deadline:'' })
@@ -54,7 +59,7 @@ export default function Voting() {
           const total = Object.keys(p.votes||{}).length
           const mine = p.votes?.[user.id]
           return (
-          <div key={p.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5 shadow-hairline">
+          <div key={p.id} className={'flex flex-col justify-between rounded-xl border bg-surface p-5 shadow-hairline '+(sp.get('open')===p.id?'border-lapangan ring-1 ring-lapangan':'border-line')}>
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
                 <span className={'cap '+(p.closed?'border-line bg-surface text-inksoft':'border-green/40 bg-green-soft text-green')}>{p.closed?'Keputusan final':'Aktif'}</span>

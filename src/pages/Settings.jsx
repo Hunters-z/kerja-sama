@@ -27,7 +27,7 @@ export default function Settings() {
     ['Peran', roleLabel(user.role)],
     ['Tim', team?.name || '—'],
     ['ID tim', user.teamId],
-    ['Penyimpanan', isSupabaseMode() ? 'Tersimpan di Supabase' : 'Tersimpan di perangkat ini'],
+    ['Penyimpanan', isSupabaseMode() ? 'Sebagian tersimpan di Supabase' : 'Tersimpan di perangkat ini'],
   ]
 
   return (

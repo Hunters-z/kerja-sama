@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, Navigate } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -20,7 +20,8 @@ export default function Tasks() {
   const [sp, setSp] = useSearchParams()
   const [db, setDb] = useState(loadDB())
   const user = currentUser()
-  const [view, setView] = useState(sp.get('view') || 'focus') // focus | table | kanban
+  const [view, setView] = useState(sp.get('view') || 'focus') // focus | table | kanban | kalender
+  const [bulan, setBulan] = useState(() => { const d=new Date(); return { y:d.getFullYear(), m:d.getMonth() } })
   const [filterProject, setFilterProject] = useState('ALL')
   const [filterPrio, setFilterPrio] = useState('ALL')
   const [selected, setSelected] = useState(null)
@@ -30,10 +31,14 @@ export default function Tasks() {
   const today = isoLocalDate()
 
   const sync = () => setDb(loadDB())
-  useEffect(() => { if (sp.get('open')) { const t = db.tasks.find(x=>x.id===sp.get('open') && x.teamId===user.teamId); if (t) setSelected(t) } // eslint-disable-line
-  }, [])
+  useEffect(() => { if (!user) return
+    if (sp.get('open')) { const t = loadDB().tasks.find(x=>x.id===sp.get('open') && x.teamId===user.teamId); if (t) setSelected(t) }
+    if (sp.get('new')) setModal(true)
+    if (['focus','table','kanban','kalender'].includes(sp.get('view'))) setView(sp.get('view'))
+  }, [sp]) // eslint-disable-line
   useEffect(()=>{ sync(); const t=setInterval(sync,2500); return ()=>clearInterval(t) },[])
 
+  if (!user) return <Navigate to="/login" replace />
   const persist = next => { saveDB(next); setDb(next) }
   const user_ = { name:user.name, teamId:user.teamId }
 
@@ -114,10 +119,10 @@ export default function Tasks() {
       <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-hairline">
         <div>
           <h1 className="text-xl font-semibold text-ink">Tugas dan tenggat</h1>
-          <p className="text-xs text-inksoft">Daftar fokus per tenggat, tabel, atau papan kanban.</p>
+          <p className="text-xs text-inksoft">Satu database tugas, empat tampilan: daftar fokus, tabel, papan kanban, kalender.</p>
         </div>
         <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start sm:self-auto">
-          {[['focus','Daftar fokus'],['table','Tabel'],['kanban','Kanban']].map(([k,l])=>(
+          {[['focus','Daftar fokus'],['table','Tabel'],['kanban','Kanban'],['kalender','Kalender']].map(([k,l])=>(
             <button key={k} onClick={()=>setView(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200 '+(view===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
               {l}</button>
           ))}
@@ -256,6 +261,53 @@ export default function Tasks() {
           </div>
         ))}
       </div>}
+
+      {/* Kalender: database tugas yang sama, diletakkan pada tanggal tenggatnya */}
+      {view==='kalender' && (() => {
+        const first = new Date(bulan.y, bulan.m, 1)
+        const startOffset = (first.getDay() + 6) % 7 // minggu mulai Senin
+        const daysInMonth = new Date(bulan.y, bulan.m + 1, 0).getDate()
+        const cells = [...Array(startOffset).fill(null), ...Array.from({length:daysInMonth},(_,i)=>i+1)]
+        while (cells.length % 7) cells.push(null)
+        const iso = d => bulan.y + '-' + String(bulan.m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0')
+        const namaBulan = first.toLocaleDateString('id-ID',{month:'long',year:'numeric'})
+        const geser = n => setBulan(b => { const d=new Date(b.y, b.m+n, 1); return { y:d.getFullYear(), m:d.getMonth() } })
+        const tanpaTenggat = filtered.filter(t=>!t.deadline)
+        return <div className="space-y-4">
+          <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line bg-canvas px-4 py-2.5">
+              <span className="flex items-center gap-2 text-xs font-semibold text-ink"><CalendarDays className="h-4 w-4 text-inksoft" strokeWidth={1.5}/>{namaBulan}</span>
+              <div className="flex items-center gap-1.5">
+                <button onClick={()=>geser(-1)} className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">← Bulan lalu</button>
+                <button onClick={()=>{const d=new Date(); setBulan({y:d.getFullYear(),m:d.getMonth()})}} className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">Hari ini</button>
+                <button onClick={()=>geser(1)} className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">Bulan depan →</button>
+              </div>
+            </div>
+            <div className="grid grid-cols-7 border-b border-line">
+              {['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(h=><div key={h} className="px-2 py-1.5 text-center font-mono text-[11px] text-dim">{h}</div>)}
+            </div>
+            <div className="grid grid-cols-7">
+              {cells.map((d,i)=>{
+                const items = d ? filtered.filter(t=>t.deadline===iso(d)) : []
+                const isToday = d && iso(d)===today
+                return <div key={i} className={'min-h-20 sm:min-h-24 border-b border-r border-line p-1.5 '+(d?'':'bg-canvas/60')}>
+                  {d && <p className={'mb-1 font-mono text-[11px] '+(isToday?'font-bold text-lapangan':'text-dim')}>{d}{isToday?' · hari ini':''}</p>}
+                  <div className="space-y-1">
+                    {items.slice(0,3).map(t=><button key={t.id} onClick={()=>setSelected(t)} title={t.title}
+                      className={'block w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium '+(t.status==='Done'?'bg-subtle text-dim line-through':'bg-ink text-surface')}>{t.title}</button>)}
+                    {items.length>3 && <p className="px-1 text-[11px] text-dim">+{items.length-3} lagi</p>}
+                  </div>
+                </div>
+              })}
+            </div>
+          </div>
+          {tanpaTenggat.length>0 && <div className="rounded-xl border border-line bg-surface shadow-hairline p-4">
+            <p className="mb-2 text-xs font-semibold text-ink">Tanpa tenggat ({tanpaTenggat.length})</p>
+            <div className="flex flex-wrap gap-1.5">{tanpaTenggat.map(t=>(
+              <button key={t.id} onClick={()=>setSelected(t)} className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">{t.title}</button>))}</div>
+          </div>}
+        </div>
+      })()}
 
       {/* New task modal */}
       {modal && <div className="fixed inset-0 z-50 flex items-center justify-center px-4">

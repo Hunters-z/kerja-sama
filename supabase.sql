@@ -208,8 +208,8 @@ create policy "polls update" on polls for update using (public.is_team_member(po
 create policy "polls delete" on polls for delete using (public.is_team_member(polls.team_id));
 
 create policy "activity insert" on activity for insert with check (public.is_team_member(activity.team_id));
-create policy "activity update" on activity for update using (public.is_team_member(activity.team_id)) with check (public.is_team_member(activity.team_id));
-create policy "activity delete" on activity for delete using (public.is_team_member(activity.team_id));
+-- activity append-only (audit 25 Des 2026): tanpa policy update/delete,
+-- anggota tidak bisa memalsukan/menghapus riwayat lewat API langsung.
 
 -- Attendance: mengikuti pola tasks (keanggotaan tim via auth.uid() +
 -- status active, lihat catatan 1.2b) — DITAMBAH ikatan aktor (KS-1 A3-F1):
@@ -223,6 +223,25 @@ create policy "attendance access" on attendance for select using (public.is_team
 create policy "attendance insert" on attendance for insert with check (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text);
 create policy "attendance update" on attendance for update using (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text) with check (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text);
 create policy "attendance delete" on attendance for delete using (public.is_team_member(attendance.team_id) and attendance.user_id = auth.uid()::text);
+
+-- Absen: waktu dipaksa server (audit 25 Des 2026) — klien tidak bisa
+-- backdate in_at atau mengubah jam sesudah insert lewat API langsung.
+create or replace function public.attendance_force_server_time()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'INSERT' then
+    new.in_at := (extract(epoch from now()) * 1000)::bigint;
+    new.out_at := null; new.method_out := null;
+  else
+    new.in_at := old.in_at; new.user_id := old.user_id; new.team_id := old.team_id;
+    if old.out_at is not null then new.out_at := old.out_at; new.method_out := old.method_out;
+    elsif new.out_at is not null then new.out_at := (extract(epoch from now()) * 1000)::bigint; end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists attendance_force_server_time on attendance;
+create trigger attendance_force_server_time before insert or update on attendance
+  for each row execute function public.attendance_force_server_time();
 
 -- 1.2d Fungsi RPC untuk login pakai username (mode Supabase) + pembatasan laju.
 -- Login Supabase Auth butuh email, sedangkan user boleh masuk dengan username
@@ -417,7 +436,12 @@ begin
     end;
     return to_jsonb(v_row);
   end if;
-  -- Tim baru (ID Tim kosong, atau ID yang dimasukkan ternyata belum ada):
+  -- ID tim terisi tapi tidak ditemukan = salah ketik, BUKAN buat tim baru
+  -- diam-diam (audit 25 Des 2026): kembalikan error agar UI memberi tahu.
+  if v_team_input is not null then
+    return jsonb_build_object('error', 'team_not_found');
+  end if;
+  -- Tim baru (ID Tim kosong):
   -- pendaftar adalah pendiri tim — buat tim (ID acak dari CSPRNG, 12 hex =
   -- 48 bit, KS-1 A2-F5) + admin + active.
   loop

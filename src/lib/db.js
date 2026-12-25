@@ -34,8 +34,12 @@ export function loadDB() {
     const s = seed()
     // Semua koleksi wajib array: DB lama/rusak yang kehilangan satu field
     // (mis. features/announcements) tidak boleh membuat halaman crash.
-    for (const k of ['users','teams','tasks','projects','docs','snippets','activity','reports','announcements','attendance','inventory','expenses','messages','polls','channels'])
+    for (const k of ['users','teams','tasks','projects','docs','snippets','activity','reports','announcements','attendance','inventory','expenses','messages','polls','channels']) {
       if (!Array.isArray(db[k])) db[k] = s[k] || []
+      // Satu elemen rusak (null/primitif) tidak boleh meruntuhkan seluruh DB
+      // lalu tertimpa seed: saring per elemen, data lain tetap utuh.
+      else db[k] = db[k].filter(x => x && typeof x === 'object')
+    }
     if (!db.features || typeof db.features !== 'object') db.features = s.features
     else for (const k of Object.keys(s.features)) if (typeof db.features[k] !== 'boolean') db.features[k] = s.features[k]
     if (!db.users.length) db.users = s.users
@@ -65,6 +69,10 @@ export function loadDB() {
     db.tasks = (db.tasks||[]).filter(t => dummyTugas[t.id] !== t.title)
     db.projects = (db.projects||[]).filter(x => !(x.id==='p1' && x.name==='Proyek Demo'))
     db.docs = (db.docs||[]).filter(x => !(x.id==='d1' && x.title==='Catatan Rapat Kick-off'))
+    for (const p of db.polls) { if (!Array.isArray(p.options)) p.options = []; if (!p.votes || typeof p.votes !== 'object') p.votes = {}; p.q = String(p.q || p.title || p.question || '') }
+    for (const d of db.docs) d.title = String(d.title || '')
+    for (const u of db.users) { u.name = String(u.name || ''); u.username = String(u.username || '') }
+    for (const m of db.messages) { m.text = String(m.text || ''); m.name = String(m.name || '') }
     return db
   } catch { return seed() }
 }
@@ -104,6 +112,7 @@ export async function register({name, username, password, teamId}) {
   const db = loadDB()
   if (db.users.some(x=>x.username.toLowerCase()===username.toLowerCase())) return { error:'Username sudah dipakai' }
   const teamExists = teamId && db.teams.some(t=>t.id===teamId)
+  if (teamId && !teamExists) return { error:'ID tim tidak ditemukan. Periksa lagi, atau kosongkan ID tim untuk membuat tim baru.' }
   const tid = teamExists ? teamId : ('T-' + [...crypto.getRandomValues(new Uint8Array(8))].map(b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''))
   const uid = 'u'+Date.now()
   // Gabung tim yang sudah ada -> member + pending (menunggu persetujuan admin tim).

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtTimestamp, isoLocalDate } from '@/lib/format.js'
 import { showToast } from '@/lib/toast.js'
@@ -8,7 +8,8 @@ import { CalendarClock, ChevronLeft, ChevronRight, Copy, Plus, Trash2, StickyNot
 export default function Extras() {
   const [db, setDb] = useState(loadDB())
   const user = currentUser()
-  const [tab, setTab] = useState('calendar')
+  const [sp] = useSearchParams()
+  const [tab, setTab] = useState(sp.get('tab')==='snippets'?'snippets':sp.get('tab')==='activity'?'activity':'calendar')
   const persist = next => { saveDB(next); setDb(next) }
   const log = (next, action, icon) => logAct(next, {name:user.name, teamId:user.teamId}, action, icon)
 
@@ -60,7 +61,7 @@ export default function Extras() {
   const fmt = iso => new Intl.DateTimeFormat('id-ID',{weekday:'short',day:'numeric',month:'short'}).format(new Date(String(iso).slice(0,10)+'T00:00:00'))
   const roadmap = [
     { period:'Hari ini dan prioritas', tag:'',
-      entries: tasks.filter(t=>t.deadline===today && t.status!=='Done').map(t=>`${t.title} · PIC ${db.users.find(u=>u.id===t.assignee)?.name||'—'}`) },
+      entries: tasks.filter(t=>t.deadline && String(t.deadline).slice(0,10)<=today && t.status!=='Done').map(t=>`${t.title} · PIC ${db.users.find(u=>u.id===t.assignee)?.name||'—'}`) },
     { period:'Minggu ini', tag:'',
       entries: tasks.filter(t=>t.deadline>today && t.deadline<=isoLocalDate(7) && t.status!=='Done').map(t=>`${fmt(t.deadline)} — ${t.title}`) },
     { period:'Mendatang dan tanpa tenggat', tag:'',
