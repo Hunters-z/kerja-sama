@@ -109,11 +109,35 @@
    View Transition, snapshot tema baru di atas snapshot lama lalu di-clip
    lingkaran yang membesar dari tombol toggle lewat WAAPI. Kelas
    zk-reveal-tema hanya ada selama transisi berjalan; reduced-motion tidak
-   pernah masuk jalur ini (dicek di JS sebelum startViewTransition). */
+   pernah masuk jalur ini (dicek di JS sebelum startViewTransition).
+   Halus 60fps (25 Des 2026):
+   - Snapshot baru mulai dari circle(0) di titik tombol (--zk-reveal-x/y
+     ditulis JS sebelum transisi mulai), jadi frame pertama sudah
+     ter-clip, tidak ada kilat tema baru penuh sebelum WAAPI jalan.
+     will-change hanya selama reveal (kelas ini), bukan permanen.
+   - Transisi warna/bayangan seluruh halaman dimatikan selama reveal:
+     puluhan elemen transition-colors 200ms (navigasi, tombol, sel
+     kalender, baris tabel) kalau dibiarkan akan mulai bertransisi saat
+     kelas .dark berganti — snapshot baru menangkap warna awalnya (tema
+     lama, jadi elemen itu meloncat di akhir lingkaran) dan DOM hidup di
+     bawah snapshot repaint warna + header backdrop-blur tiap frame.
+     Transform/opacity tetap bertransisi supaya pegas tombol dan drawer
+     tidak patah. Sesudah kelas dicabut nilai sudah final, jadi tidak
+     ada transisi susulan.
+   - Kilau skeleton dijeda selama reveal supaya tidak repaint di bawah
+     snapshot. */
 html.zk-reveal-tema::view-transition-old(root),
 html.zk-reveal-tema::view-transition-new(root){ animation:none; mix-blend-mode:normal; }
 html.zk-reveal-tema::view-transition-old(root){ z-index:1; }
-html.zk-reveal-tema::view-transition-new(root){ z-index:2; }
+html.zk-reveal-tema::view-transition-new(root){
+  z-index:2;
+  clip-path: circle(0px at var(--zk-reveal-x, 50vw) var(--zk-reveal-y, 50vh));
+  will-change: clip-path;
+}
+html.zk-reveal-tema *,
+html.zk-reveal-tema *::before,
+html.zk-reveal-tema *::after{ transition-property: transform, opacity !important; }
+html.zk-reveal-tema .skeleton-shimmer::after{ animation-play-state: paused; }
 
 /* Awwwards pass semua halaman: latar polos bersih tanpa grid kotak,
    judul halaman satu suara display, fokus keyboard terlihat. */
