@@ -20,6 +20,8 @@ export default function Extras() {
   const today = isoOf(new Date())
   const [cursor, setCursor] = useState(() => { const d=new Date(); return { y:d.getFullYear(), m:d.getMonth() } })
   const [selected, setSelected] = useState(today)
+  const [filterProject, setFilterProject] = useState('ALL')
+  const [filterPriority, setFilterPriority] = useState('ALL')
 
   // Tanda kalender dari data bertanggal yang sudah ada: tenggat tugas
   // (pengingat), tenggat proyek, tenggat voting. Pengumuman/absen adalah
@@ -28,7 +30,7 @@ export default function Extras() {
   const events = useMemo(() => {
     const map = {}
     const add = (date, ev) => { if (!date) return; const k=String(date).slice(0,10); (map[k] ||= []).push(ev) }
-    for (const t of tasks) add(t.deadline, {
+    for (const t of tasks.filter(t=>(filterProject==='ALL'||(t.project||'Operasional')===filterProject)&&(filterPriority==='ALL'||(t.priority||'Sedang')===filterPriority))) add(t.deadline, {
       kind:'tugas', title:t.title, route:'/tugas?open='+t.id,
       sub:`${t.remindTime ? 'Pengingat '+t.remindTime.replace(':','.')+' · ' : ''}PIC ${db.users.find(u=>u.id===t.assignee)?.name||'—'} · ${statusLabel[t.status]||t.status}`,
       urgent: t.status!=='Done' && String(t.deadline).slice(0,10) <= today,
@@ -41,7 +43,7 @@ export default function Extras() {
       kind:'voting', title:`Voting: ${poll.q}`, route:'/voting', sub:'Tenggat voting', urgent:false, done:false,
     })
     return map
-  }, [db, user.teamId, today])
+  }, [db, user.teamId, today, filterProject, filterPriority])
 
   const BULAN_PANJANG = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']
   const first = new Date(cursor.y, cursor.m, 1)
@@ -88,35 +90,51 @@ export default function Extras() {
       </div>
 
       {tab==='calendar' && <div className="space-y-4">
-        <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink"><CalendarClock className="h-4 w-4 text-inksoft" strokeWidth={1.5}/>{BULAN_PANJANG[cursor.m]} {cursor.y}</h2>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <select value={filterProject} onChange={e=>setFilterProject(e.target.value)} aria-label="Saring proyek" className="field sm:w-52">
+            <option value="ALL">Semua proyek</option>
+            {[...new Set(tasks.map(t=>t.project||'Operasional'))].map(n=><option key={n} value={n}>{n}</option>)}
+          </select>
+          <select value={filterPriority} onChange={e=>setFilterPriority(e.target.value)} aria-label="Saring prioritas" className="field sm:w-52">
+            <option value="ALL">Semua prioritas</option>
+            {['Tinggi','Sedang','Rendah'].map(n=><option key={n} value={n}>{n}</option>)}
+          </select>
+          <button onClick={()=>navigate('/tugas?new=1')} className="btn-dark sm:ml-auto"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Tugas baru</button>
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-4 sm:p-5 shadow-hairline">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold text-ink">{BULAN_PANJANG[cursor.m]} <span className="font-light text-inksoft">{cursor.y}</span></h2>
+              <p className="mt-0.5 text-xs text-inksoft">{Object.entries(events).filter(([k])=>k.startsWith(`${cursor.y}-${pad(cursor.m+1)}`)).reduce((n,[,v])=>n+v.length,0)} tenggat dan pengingat bulan ini</p>
+            </div>
             <div className="flex items-center gap-1.5">
-              <button onClick={()=>moveMonth(-1)} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">← Bulan lalu</button>
-              <button onClick={goToday} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">Hari ini</button>
-              <button onClick={()=>moveMonth(1)} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">Bulan depan →</button>
+              <button onClick={goToday} className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">Hari ini</button>
+              <button onClick={()=>moveMonth(-1)} aria-label="Bulan lalu" className="grid h-8 w-8 place-items-center rounded-full border border-line text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">‹</button>
+              <button onClick={()=>moveMonth(1)} aria-label="Bulan depan" className="grid h-8 w-8 place-items-center rounded-full border border-line text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">›</button>
             </div>
           </div>
-          <div key={`${cursor.y}-${cursor.m}`} className="animate-enter">
-            <div className="grid grid-cols-7 border-t border-line">
-              {['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>(
-                <div key={d} className="border-b border-line py-2 text-center text-xs font-medium text-dim">{d}</div>
+          <div key={`${cursor.y}-${cursor.m}`} className="animate-enter mt-4">
+            <div className="grid grid-cols-7 gap-1">
+              {['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map((d,i)=>(
+                <div key={d} className={'py-1 text-center text-xs font-medium '+(i>=5?'text-lapangan':'text-inksoft')}>{d}</div>
               ))}
               {cells.map((cell,i)=>{
-                const evs=events[cell.iso]||[]; const isToday=cell.iso===today; const isSelected=cell.iso===selected
+                const evs=events[cell.iso]||[]; const isToday=cell.iso===today; const isSelected=cell.iso===selected; const weekend=i%7>=5
                 return (
                   <button key={cell.iso} onClick={()=>setSelected(cell.iso)} aria-label={`${cell.date.getDate()} ${BULAN_PANJANG[cell.date.getMonth()]}${evs.length?`, ${evs.length} isi`:''}`}
-                    className={'min-h-20 sm:min-h-28 border-line p-1.5 sm:p-2 text-left align-top transition-colors duration-200 hover:bg-subtle '+(i%7!==6?'border-r ':'')+(i<35?'border-b ':'')+(isSelected?'bg-subtle ':'bg-surface ')+(cell.inMonth?'':'opacity-35')}>
-                    <span className={'block font-mono text-xs '+(isToday?'font-semibold text-lapangan':'text-inksoft')}>{cell.date.getDate()}{isToday && <span className="hidden sm:inline"> · hari ini</span>}</span>
-                    <span className="mt-1 hidden sm:block space-y-1">
-                      {evs.slice(0,3).map((ev,j)=><span key={j} className="flex items-center gap-1 truncate rounded bg-subtle px-1.5 py-0.5 text-[11px] text-ink"><span className={'h-1.5 w-1.5 shrink-0 rounded-full '+dotClass(ev)}/><span className="truncate">{ev.title}</span></span>)}
-                      {evs.length>3 && <span className="block text-[11px] text-dim">+{evs.length-3} lagi</span>}
-                    </span>
-                    {evs.length>0 && <span className="mt-1.5 flex sm:hidden items-center gap-1">{evs.slice(0,3).map((ev,j)=><span key={j} className={'h-1.5 w-1.5 rounded-full '+dotClass(ev)}/>)}</span>}
+                    className={'flex h-14 sm:h-16 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-200 hover:bg-subtle '+(weekend&&cell.inMonth?'bg-lapangan/5 ':'')+(isSelected&&!isToday?'ring-1 ring-line bg-subtle ':'')+(cell.inMonth?'':'opacity-35')}>
+                    <span className={isToday?'grid h-8 w-8 place-items-center rounded-full bg-lapangan text-sm font-semibold text-white':'text-sm '+(weekend?'font-medium text-lapangan':'text-ink')}>{cell.date.getDate()}</span>
+                    <span className="flex h-1.5 items-center gap-1">{evs.slice(0,3).map((ev,j)=><span key={j} className={'h-1.5 w-1.5 rounded-full '+dotClass(ev)}/>)}</span>
                   </button>
                 )
               })}
             </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-inksoft">
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-lapangan"/>Tenggat hari ini / lewat</span>
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-ink"/>Tenggat tugas</span>
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full border border-gold"/>Tenggat proyek</span>
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-green"/>Tenggat voting</span>
           </div>
         </div>
 
