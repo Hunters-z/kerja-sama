@@ -6,10 +6,10 @@ import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select.jsx'
 import { StatusPill, PriorityDot } from './Dashboard.jsx'
-import { taskPct } from '@/lib/progress.js'
+import { taskPct, teamPct } from '@/lib/progress.js'
 import { showToast } from '@/lib/toast.js'
 import { fmtDate, fmtDeadline, isoLocalDate } from '@/lib/format.js'
-import { X, Plus, Pin, Trash2, CalendarDays } from 'lucide-react'
+import { X, Plus, Pin, Trash2, BarChart3 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { AngkaMenghitung, wadahBergantian, itemBergantian } from '@/components/animasi.jsx'
 
@@ -20,21 +20,20 @@ export default function Tasks() {
   const [sp, setSp] = useSearchParams()
   const [db, setDb] = useState(loadDB())
   const user = currentUser()
-  const [view, setView] = useState(sp.get('view') || 'focus') // focus | table | kanban | kalender
-  const [bulan, setBulan] = useState(() => { const d=new Date(); return { y:d.getFullYear(), m:d.getMonth() } })
+  const [view, setView] = useState(['focus','table','kanban','grafik'].includes(sp.get('view')) ? sp.get('view') : 'focus') // focus | table | kanban | grafik — kalender hanya satu, di Kalender & lainnya
   const [filterProject, setFilterProject] = useState('ALL')
   const [filterPrio, setFilterPrio] = useState('ALL')
   const [selected, setSelected] = useState(null)
   const [newSub, setNewSub] = useState('')
   const [modal, setModal] = useState(!!sp.get('new'))
-  const [form, setForm] = useState({ title:'', project:'Operasional', assignee:'saya', priority:'Sedang', status:'To Do', deadline:'' })
+  const [form, setForm] = useState({ title:'', project:'Operasional', assignee:'saya', priority:'Sedang', status:'To Do', deadline:'', remindTime:'' })
   const today = isoLocalDate()
 
   const sync = () => setDb(loadDB())
   useEffect(() => { if (!user) return
     if (sp.get('open')) { const t = loadDB().tasks.find(x=>x.id===sp.get('open') && x.teamId===user.teamId); if (t) setSelected(t) }
     if (sp.get('new')) setModal(true)
-    if (['focus','table','kanban','kalender'].includes(sp.get('view'))) setView(sp.get('view'))
+    if (['focus','table','kanban','grafik'].includes(sp.get('view'))) setView(sp.get('view'))
   }, [sp]) // eslint-disable-line
   useEffect(()=>{ sync(); const t=setInterval(sync,2500); return ()=>clearInterval(t) },[])
 
@@ -100,10 +99,10 @@ export default function Tasks() {
     if (!form.title.trim()) return
     const t = { id:'t'+Date.now(), teamId:user.teamId, createdBy:user.id, title:form.title.trim(), assignee: form.assignee==='saya'?user.id:form.assignee,
       status:form.status, priority:form.priority, project:form.project, pinned:form.deadline===today,
-      deadline:form.deadline, note:'', subtasks:[] }
+      deadline:form.deadline, remindTime:form.deadline ? form.remindTime : '', note:'', subtasks:[] }
     const next = {...db, tasks:[t, ...db.tasks]}
     logAct(next, user_, 'menambahkan tugas "' + t.title + '"', 'plus')
-    persist(next); setModal(false); setForm({ title:'', project:'Operasional', assignee:'saya', priority:'Sedang', status:'To Do', deadline:'' })
+    persist(next); setModal(false); setForm({ title:'', project:'Operasional', assignee:'saya', priority:'Sedang', status:'To Do', deadline:'', remindTime:'' })
     setSp({})
   }
 
@@ -119,19 +118,19 @@ export default function Tasks() {
       <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-hairline">
         <div>
           <h1 className="text-xl font-semibold text-ink">Tugas dan tenggat</h1>
-          <p className="text-xs text-inksoft">Satu database tugas, empat tampilan: daftar fokus, tabel, papan kanban, kalender.</p>
+          <p className="text-xs text-inksoft">Satu database tugas, empat tampilan: daftar fokus, tabel, papan kanban, grafik. Kalender tenggat ada di menu Kalender & lainnya.</p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start sm:self-auto">
-          {[['focus','Daftar fokus'],['table','Tabel'],['kanban','Kanban'],['kalender','Kalender']].map(([k,l])=>(
-            <button key={k} onClick={()=>setView(k)} className={'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200 '+(view===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
-              {l}</button>
+        <div className="grid w-full grid-cols-3 gap-1 rounded-lg border border-line bg-subtle p-0.5 sm:flex sm:w-auto sm:items-center">
+          {[['focus','Daftar fokus'],['table','Tabel'],['kanban','Kanban'],['grafik','Grafik']].map(([k,l])=>(
+            <button key={k} onClick={()=>setView(k)} className={'flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-2 text-xs font-medium sm:px-3 transition-colors duration-200 sm:py-1.5 '+(view===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
+              {k==='grafik' && <BarChart3 className="h-3.5 w-3.5" strokeWidth={1.5}/>}{l}</button>
           ))}
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <select value={filterProject} onChange={e=>setFilterProject(e.target.value)} className="field !w-full font-medium sm:!w-52">
             <option value="ALL">Semua proyek</option>
             {projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
@@ -140,7 +139,7 @@ export default function Tasks() {
             <option value="ALL">Semua prioritas</option><option value="Tinggi">Tinggi</option><option value="Sedang">Sedang</option><option value="Rendah">Rendah</option>
           </select>
         </div>
-        <button onClick={()=>setModal(true)} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Tugas baru</button>
+        <button onClick={()=>setModal(true)} className="btn-dark w-full sm:w-auto"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Tugas baru</button>
       </div>
 
       {/* Focus view */}
@@ -172,7 +171,7 @@ export default function Tasks() {
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                     {t.status!=='Done' && t.deadline && t.deadline<=today && <button onClick={e=>{e.stopPropagation(); snooze(t)}} title="Tunda tenggat ke besok"
                       className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-inksoft hover:text-ink transition-colors duration-200">Tunda ke besok</button>}
-                    <span className={'hidden font-mono text-xs sm:inline ' + (t.deadline && t.deadline<=today && t.status!=='Done' ? 'font-medium text-lapangan' : 'text-inksoft')}>{t.status==='Done' ? fmtDate(t.deadline) : fmtDeadline(t.deadline)}</span>
+                    <span className={'font-mono text-xs ' + (t.deadline && t.deadline<=today && t.status!=='Done' ? 'font-medium text-lapangan' : 'text-inksoft')}>{t.status==='Done' ? fmtDate(t.deadline) : fmtDeadline(t.deadline, t.remindTime)}</span>
                     <StatusPill s={t.status}/>
                   </div>
                 </motion.div>
@@ -213,7 +212,7 @@ export default function Tasks() {
                     <span className="font-mono text-xs">{taskPct(t)}%</span></div></td>
                   <td className="py-3 px-3"><span className="inline-flex items-center gap-2 text-xs text-inksoft"><PriorityDot p={t.priority}/>{t.priority||'Sedang'}</span></td>
                   <td className="py-3 px-3 text-inksoft font-medium">{nameOf(t.assignee)}</td>
-                  <td className="py-3 px-4 text-right font-mono text-xs text-inksoft">{fmtDate(t.deadline)}</td>
+                  <td className="py-3 px-4 text-right font-mono text-xs text-inksoft">{fmtDeadline(t.deadline, t.remindTime)}</td>
                 </tr>
               ))}
             </tbody>
@@ -252,7 +251,7 @@ export default function Tasks() {
                   </div>}
                   <div className="mt-3 pt-2 border-t border-line flex items-center justify-between text-xs">
                     <span className="font-medium text-ink">{nameOf(t.assignee)}</span>
-                    <span className="font-mono text-xs text-dim">{fmtDate(t.deadline)}</span>
+                    <span className="font-mono text-xs text-dim">{fmtDeadline(t.deadline, t.remindTime)}</span>
                   </div>
                 </motion.div>
               ))}
@@ -262,50 +261,51 @@ export default function Tasks() {
         ))}
       </div>}
 
-      {/* Kalender: database tugas yang sama, diletakkan pada tanggal tenggatnya */}
-      {view==='kalender' && (() => {
-        const first = new Date(bulan.y, bulan.m, 1)
-        const startOffset = (first.getDay() + 6) % 7 // minggu mulai Senin
-        const daysInMonth = new Date(bulan.y, bulan.m + 1, 0).getDate()
-        const cells = [...Array(startOffset).fill(null), ...Array.from({length:daysInMonth},(_,i)=>i+1)]
-        while (cells.length % 7) cells.push(null)
-        const iso = d => bulan.y + '-' + String(bulan.m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0')
-        const namaBulan = first.toLocaleDateString('id-ID',{month:'long',year:'numeric'})
-        const geser = n => setBulan(b => { const d=new Date(b.y, b.m+n, 1); return { y:d.getFullYear(), m:d.getMonth() } })
-        const tanpaTenggat = filtered.filter(t=>!t.deadline)
+      {/* Grafik: ringkasan dari database tugas yang sama (filter berlaku) */}
+      {view==='grafik' && (() => {
+        const total = filtered.length
+        const selesai = filtered.filter(t=>t.status==='Done').length
+        const lewat = filtered.filter(t=>t.status!=='Done' && t.deadline && t.deadline<today).length
+        const perStatus = COLS.map(c=>({ label:statusLabel[c], n:filtered.filter(t=>t.status===c).length,
+          bar: c==='Done'?'bg-green-700':c==='On Progress'?'bg-lapangan':c==='Review'?'bg-amber-600':'bg-dim/60' }))
+        const namaProyek = [...new Set(filtered.map(t=>t.project||'Operasional'))]
+        const perProyek = namaProyek.map(nama=>{ const ts=filtered.filter(t=>(t.project||'Operasional')===nama)
+          return { label:nama, n:ts.length, pct:teamPct(ts) } }).sort((a,b)=>b.pct-a.pct)
+        const perPrio = ['Tinggi','Sedang','Rendah'].map(pr=>({ label:pr,
+          n:filtered.filter(t=>(t.priority||'Sedang')===pr).length,
+          bar: pr==='Tinggi'?'bg-lapangan':pr==='Sedang'?'bg-amber-600':'bg-dim/60' }))
+        const tujuhHari = Array.from({length:7},(_,i)=>{ const iso=isoLocalDate(i)
+          return { label:i===0?'Hari ini':fmtDate(iso), n:filtered.filter(t=>t.status!=='Done' && t.deadline===iso).length } })
+        const maks = arr => Math.max(1, ...arr.map(x=>x.n))
+        const Batang = ({rows, satuan}) => <div className="space-y-2.5">{rows.map(r=>(
+          <div key={r.label} className="grid grid-cols-[6.5rem_1fr_4.25rem] items-center gap-2 text-xs">
+            <span className="truncate text-inksoft">{r.label}</span>
+            <div className="h-4 overflow-hidden rounded bg-hairline/60">
+              <div className={'h-full rounded transition-[width] duration-300 ease-out '+(r.bar||'bg-ink')}
+                style={{width: Math.round((r.pct!==undefined ? r.pct : r.n/maks(rows)*100))+'%'}}/></div>
+            <span className="whitespace-nowrap text-right font-mono text-ink">{r.pct!==undefined ? r.pct+'%' : r.n+' '+satuan}</span>
+          </div>))}</div>
+        if (!total) return <div className="rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
+          Belum ada tugas untuk digrafikkan. Tambahkan tugas pertama tim.</div>
         return <div className="space-y-4">
-          <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line bg-canvas px-4 py-2.5">
-              <span className="flex items-center gap-2 text-xs font-semibold text-ink"><CalendarDays className="h-4 w-4 text-inksoft" strokeWidth={1.5}/>{namaBulan}</span>
-              <div className="flex items-center gap-1.5">
-                <button onClick={()=>geser(-1)} className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">← Bulan lalu</button>
-                <button onClick={()=>{const d=new Date(); setBulan({y:d.getFullYear(),m:d.getMonth()})}} className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">Hari ini</button>
-                <button onClick={()=>geser(1)} className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">Bulan depan →</button>
-              </div>
-            </div>
-            <div className="grid grid-cols-7 border-b border-line">
-              {['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(h=><div key={h} className="px-2 py-1.5 text-center font-mono text-[11px] text-dim">{h}</div>)}
-            </div>
-            <div className="grid grid-cols-7">
-              {cells.map((d,i)=>{
-                const items = d ? filtered.filter(t=>t.deadline===iso(d)) : []
-                const isToday = d && iso(d)===today
-                return <div key={i} className={'min-h-20 sm:min-h-24 border-b border-r border-line p-1.5 '+(d?'':'bg-canvas/60')}>
-                  {d && <p className={'mb-1 font-mono text-[11px] '+(isToday?'font-bold text-lapangan':'text-dim')}>{d}{isToday?' · hari ini':''}</p>}
-                  <div className="space-y-1">
-                    {items.slice(0,3).map(t=><button key={t.id} onClick={()=>setSelected(t)} title={t.title}
-                      className={'block w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium '+(t.status==='Done'?'bg-subtle text-dim line-through':'bg-ink text-surface')}>{t.title}</button>)}
-                    {items.length>3 && <p className="px-1 text-[11px] text-dim">+{items.length-3} lagi</p>}
-                  </div>
-                </div>
-              })}
-            </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[['Total tugas', total],['Selesai', selesai],['Progres tim', teamPct(filtered)+'%'],['Lewat tenggat', lewat]].map(([l,v])=>(
+              <div key={l} className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
+                <p className="text-xs text-inksoft">{l}</p>
+                <p className="mt-1 font-mono text-2xl font-medium text-ink">{typeof v==='number' ? <AngkaMenghitung value={v}/> : v}</p>
+              </div>))}
           </div>
-          {tanpaTenggat.length>0 && <div className="rounded-xl border border-line bg-surface shadow-hairline p-4">
-            <p className="mb-2 text-xs font-semibold text-ink">Tanpa tenggat ({tanpaTenggat.length})</p>
-            <div className="flex flex-wrap gap-1.5">{tanpaTenggat.map(t=>(
-              <button key={t.id} onClick={()=>setSelected(t)} className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink">{t.title}</button>))}</div>
-          </div>}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
+              <h2 className="mb-3 text-xs font-semibold text-ink">Tugas per status</h2><Batang rows={perStatus} satuan="tugas"/></div>
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
+              <h2 className="mb-3 text-xs font-semibold text-ink">Progres per proyek</h2><Batang rows={perProyek}/></div>
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
+              <h2 className="mb-3 text-xs font-semibold text-ink">Tugas per prioritas</h2><Batang rows={perPrio} satuan="tugas"/></div>
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
+              <h2 className="mb-3 text-xs font-semibold text-ink">Tenggat 7 hari ke depan</h2><Batang rows={tujuhHari} satuan="tugas"/></div>
+          </div>
+          <p className="text-xs text-dim">Grafik ini mengikuti filter di atas.</p>
         </div>
       })()}
 
@@ -332,8 +332,12 @@ export default function Tasks() {
               <select value={form.status} onChange={e=>setForm({...form,status:e.target.value})} className="field">
                 {COLS.map(c=><option key={c} value={c}>{statusLabel[c]}</option>)}</select></label>
           </div>
-          <label className="space-y-1 block"><Label className="text-xs">Tenggat</Label>
-            <Input type="date" value={form.deadline} onChange={e=>setForm({...form,deadline:e.target.value})} className="field"/></label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1 block"><Label className="text-xs">Tenggat</Label>
+              <Input type="date" value={form.deadline} onChange={e=>setForm({...form,deadline:e.target.value})} className="field"/></label>
+            <label className="space-y-1 block"><Label className="text-xs">Jam pengingat</Label>
+              <Input type="time" value={form.remindTime} onChange={e=>setForm({...form,remindTime:e.target.value})} className="field"/></label>
+          </div>
           <button type="submit" className="btn-dark w-full !py-2">Simpan tugas</button>
         </form>
       </div>}
@@ -364,6 +368,8 @@ export default function Tasks() {
                   <option>Operasional</option>{projects.map(p=><option key={p.id}>{p.name}</option>)}</select></label>
               <label className="space-y-1"><Label className="text-xs">Tenggat</Label>
                 <input type="date" value={selected.deadline||''} onChange={e=>updateSelected({deadline:e.target.value})} className="field font-mono"/></label>
+              <label className="space-y-1"><Label className="text-xs">Jam pengingat</Label>
+                <input type="time" value={selected.remindTime||''} onChange={e=>updateSelected({remindTime:e.target.value})} className="field font-mono"/></label>
             </div>
             <div className="rounded-lg border border-line bg-canvas p-3">
               <div className="flex items-center justify-between text-xs mb-1.5">

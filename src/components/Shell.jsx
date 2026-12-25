@@ -65,7 +65,7 @@ export default function Shell() {
   const [asalCari, setAsalCari] = useState(null)
   const [searchQ, setSearchQ] = useState('')
   const [quick, setQuick] = useState('')
-  const [quickBucket, setQuickBucket] = useState('today')
+  const [quickWhen, setQuickWhen] = useState('') // tanggal+jam pengingat (datetime-local)
   const [quickOpen, setQuickOpen] = useState(false)
   const searchRef = useRef(null)
   const mainRef = useRef(null)
@@ -128,12 +128,13 @@ export default function Shell() {
   const quickAdd = e => {
     e.preventDefault()
     const title = quick.trim(); if (!title) return
-    const bucket = quickBucket
-    const deadline = bucket === 'today' ? isoLocalDate()
-      : bucket === 'upcoming' ? isoLocalDate(1) : ''
-    const next = { ...db, tasks:[{ id:'t'+Date.now(), teamId:user.teamId, title, assignee:user.id, status:'To Do', priority:'Sedang', project:'Operasional', pinned: bucket==='today', deadline, note:'Dicatat cepat dari quick capture.', subtasks:[] }, ...db.tasks] }
+    // Tanpa pilihan waktu = hari ini (perilaku lama). Dengan pilihan,
+    // tanggal jadi tenggat dan jamnya disimpan sebagai jam pengingat.
+    const deadline = quickWhen ? quickWhen.slice(0, 10) : isoLocalDate()
+    const remindTime = quickWhen ? quickWhen.slice(11, 16) : ''
+    const next = { ...db, tasks:[{ id:'t'+Date.now(), teamId:user.teamId, createdBy:user.id, title, assignee:user.id, status:'To Do', priority:'Sedang', project:'Operasional', pinned: deadline <= isoLocalDate(), deadline, remindTime, note:'Dicatat cepat dari quick capture.', subtasks:[] }, ...db.tasks] }
     logAct(next, user, 'menambahkan tugas cepat "' + title + '"', 'bell-plus')
-    persist(next); setQuick(''); setQuickOpen(false)
+    persist(next); setQuick(''); setQuickWhen(''); setQuickOpen(false)
   }
 
   const results = useMemo(() => {
@@ -171,8 +172,8 @@ export default function Shell() {
       {/* Sidebar */}
       <aside className={'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface transition-transform duration-300 ease-out lg:static ' +
         (drawer ? 'translate-x-0' : '-translate-x-full lg:translate-x-0') + (collapsed ? ' lg:w-16' : '')}>
-        <div className="flex h-14 items-center justify-between border-b border-line px-4">
-          <div className="flex items-center gap-2 overflow-hidden">
+        <div className={'flex items-center border-b border-line ' + (collapsed ? 'flex-col justify-center gap-1 px-0 py-2' : 'h-14 justify-between px-4')}>
+          <div className={'flex items-center gap-2 overflow-hidden' + (collapsed ? ' justify-center' : '')}>
             <img src="/icon-192.png" alt="Kerja Sama" className="h-7 w-7 shrink-0 rounded-lg bg-white object-cover ring-1 ring-line" />
             {!collapsed && <div className="truncate">
               <div className="font-semibold text-sm">Kerja Sama</div>
@@ -254,7 +255,7 @@ export default function Shell() {
           <div className="flex items-center gap-2 min-w-0">
             <button onClick={()=>setDrawer(true)} className="grid lg:hidden h-8 w-8 place-items-center rounded-lg border border-line text-inksoft">
               <Menu className="h-4 w-4" strokeWidth={1.5}/></button>
-            <span className="text-[13px] text-inksoft lg:hidden">{team?.name || 'Kerja Sama'}</span>
+            <span className="min-w-0 truncate text-[13px] text-inksoft lg:hidden">{team?.name || 'Kerja Sama'}</span>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={bukaCari} className="grid sm:hidden h-8 w-8 place-items-center rounded-lg text-inksoft hover:bg-subtle">
@@ -281,15 +282,17 @@ export default function Shell() {
                 transition={{ duration: DURASI.masuk, ease: EASE_KELUAR }}
                 onSubmit={quickAdd}
                 style={{ transformOrigin: 'right bottom' }}
-                className="mx-auto max-w-2xl pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface p-1.5 pl-3 shadow-float"
+                className="mx-auto max-w-2xl pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2 pl-3 shadow-float"
               >
                 <BellPlus className="h-4 w-4 text-inksoft shrink-0" strokeWidth={1.5}/>
-                <input autoFocus value={quick} onChange={e=>setQuick(e.target.value)} placeholder="Catat tugas atau pengingat, lalu Enter" className="w-full bg-transparent text-xs sm:text-sm text-ink placeholder-dim focus:outline-none"/>
-                <select value={quickBucket} onChange={e=>setQuickBucket(e.target.value)} className="hidden sm:block rounded-md border border-line bg-canvas px-2 py-1 text-xs font-medium text-inksoft focus:outline-none">
-                  <option value="today">Hari ini</option><option value="upcoming">Besok</option><option value="unscheduled">Tanpa tenggat</option>
-                </select>
-                <button type="submit" className="btn-dark shrink-0">Simpan</button>
-                <button type="button" onClick={() => { setQuick(''); setQuickOpen(false) }} title="Tutup tanpa menyimpan"
+                <input autoFocus value={quick} onChange={e=>setQuick(e.target.value)} placeholder="Catat tugas atau pengingat…" className="min-w-0 flex-1 basis-40 bg-transparent text-sm text-ink placeholder-dim focus:outline-none"/>
+                <label className="order-3 flex w-full items-center gap-2 text-xs text-inksoft sm:order-none sm:w-auto">
+                  <span className="shrink-0 font-medium">Waktu pengingat</span>
+                  <input type="datetime-local" value={quickWhen} onChange={e=>setQuickWhen(e.target.value)} aria-label="Tanggal dan jam pengingat"
+                    className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs text-ink focus:outline-none sm:flex-none"/>
+                </label>
+                <button type="submit" className="btn-dark order-4 ml-auto shrink-0 sm:order-none sm:ml-0">Simpan</button>
+                <button type="button" onClick={() => { setQuick(''); setQuickWhen(''); setQuickOpen(false) }} title="Tutup tanpa menyimpan"
                   className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-dim hover:bg-subtle hover:text-ink transition-colors duration-200">
                   <X className="h-4 w-4" strokeWidth={1.5}/>
                 </button>

@@ -241,7 +241,7 @@ export default function Dashboard() {
                   <span>PIC <span className="font-medium text-ink">{nameOf(focusTask.assignee)}</span></span>
                   <span>{focusTask.project || 'Operasional'}</span>
                   <span className={'font-mono text-xs ' + (focusTask.deadline && focusTask.deadline <= today && focusTask.status !== 'Done' ? 'font-medium text-lapangan' : '')}>
-                    {['Hari ini','Besok'].includes(fmtDeadline(focusTask.deadline)) ? 'Tenggat ' + fmtDeadline(focusTask.deadline).toLowerCase() : 'Tenggat ' + fmtDeadline(focusTask.deadline)}
+                    {['Hari ini','Besok'].includes(fmtDeadline(focusTask.deadline, focusTask.remindTime)) ? 'Tenggat ' + fmtDeadline(focusTask.deadline, focusTask.remindTime).toLowerCase() : 'Tenggat ' + fmtDeadline(focusTask.deadline)}
                   </span>
                   <span className="ml-auto"><StatusPill s={focusTask.status} /></span>
                 </div>
@@ -295,7 +295,7 @@ export default function Dashboard() {
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-inksoft">
                       <span>{t.project || 'Operasional'}</span>
                       <span className={'flex items-center gap-1 font-mono text-xs ' + (t.deadline <= today ? 'text-lapangan' : 'text-inksoft')}>
-                        <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />{fmtDeadline(t.deadline)}
+                        <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />{fmtDeadline(t.deadline, t.remindTime)}
                       </span>
                       <span className="text-dim">• PIC: <span className="text-inksoft">{nameOf(t.assignee)}</span></span>
                       {t.subtasks?.length > 0 && <span className="font-mono text-xs text-inksoft">• {t.subtasks.filter(s => s.done).length}/{t.subtasks.length} langkah</span>}

@@ -13,6 +13,13 @@ const ICON_MAP = { 'file-text':FileText, 'book-open':BookOpen, 'target':Target, 
   'compass':Compass, 'shield-check':ShieldCheck, 'bookmark':Bookmark, 'award':Award, 'cpu':Cpu }
 const TPL_ICON = { users:Users, 'book-open':BookOpen, target:Target, 'check-square':CheckSquare }
 
+// Contoh tautan halaman sebagai chip rapi, bukan kurung mentah yang
+// terlihat seperti teks rusak. Sintaks aslinya tetap [[Judul]] di editor.
+function ContohTautan({judul='Judul Halaman'}) {
+  return <span className="mx-0.5 inline-flex translate-y-0.5 items-center gap-1 whitespace-nowrap rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium leading-none text-ink shadow-hairline">
+    <Link2 className="h-3 w-3 text-inksoft" strokeWidth={1.5}/>{judul}</span>
+}
+
 export default function Documents() {
   const [sp, setSp] = useSearchParams()
   const [db, setDb] = useState(loadDB())
@@ -74,18 +81,18 @@ export default function Documents() {
     persist(next); setActiveId(d.id); setMode('halaman')
   }
   const modeBar = (
-    <div className="flex items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 self-start">
+    <div className="flex w-full items-center gap-1 rounded-lg border border-line bg-subtle p-0.5 sm:w-auto sm:self-start">
       {[['halaman','Halaman'],['graf','Graf'],['tabel','Tabel']].map(([k,l])=>(
-        <button key={k} onClick={()=>setMode(k)} className={'flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200 '+(mode===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
+        <button key={k} onClick={()=>setMode(k)} className={'flex flex-1 items-center justify-center gap-1 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-200 sm:flex-none sm:py-1.5 '+(mode===k?'bg-surface text-ink shadow-hairline':'text-inksoft hover:text-ink')}>
           {k==='graf' && <Network className="h-3.5 w-3.5" strokeWidth={1.5}/>}{k==='tabel' && <Table2 className="h-3.5 w-3.5" strokeWidth={1.5}/>}{l}</button>
       ))}
     </div>
   )
   if (mode==='graf') return (
     <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div><h1 className="text-xl font-semibold text-ink">Graf halaman</h1>
-        <p className="text-xs text-inksoft">Hubungan antarhalaman dari tautan [[Judul]]. Ketuk titik untuk membuka; titik putus-putus belum dibuat, ketuk untuk membuatnya.</p></div>
+        <p className="text-xs leading-relaxed text-inksoft">Halaman yang saling ditautkan tampil terhubung di sini, contohnya<ContohTautan/>{'. Ketuk'} titik untuk membuka halamannya. Titik putus-putus berarti halamannya belum ada; ketuk untuk membuatnya.</p></div>
         {modeBar}
       </div>
       <GraphView docs={docs} onOpen={openLink} onOpenId={id=>{setActiveId(id);setMode('halaman')}}/>
@@ -98,18 +105,18 @@ export default function Documents() {
       .slice().sort((a,b)=> urut==='judul' ? a.title.localeCompare(b.title) : String(b.updatedAt).localeCompare(String(a.updatedAt)))
     return (
     <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div><h1 className="text-xl font-semibold text-ink">Database halaman</h1>
-        <p className="text-xs text-inksoft">Semua halaman sebagai tabel: kategori, PIC, tautan keluar, dan disebut di halaman lain.</p></div>
+        <p className="text-xs text-inksoft">Lihat semua halaman dalam tabel, lengkap dengan kategori, PIC, dan tautannya.</p></div>
         {modeBar}
       </div>
       <div className="flex flex-wrap gap-2">
         <label className="flex flex-1 min-w-52 items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
           <Search className="h-3.5 w-3.5 text-dim" strokeWidth={1.5}/>
           <input value={cari} onChange={e=>setCari(e.target.value)} placeholder="Saring halaman…" className="w-full bg-transparent text-xs focus:outline-none"/></label>
-        <select value={urut} onChange={e=>setUrut(e.target.value)} className="field !w-auto">
+        <select value={urut} onChange={e=>setUrut(e.target.value)} className="field sm:!w-auto">
           <option value="baru">Terbaru diubah</option><option value="judul">Judul A–Z</option></select>
-        <button onClick={()=>setTplOpen(true)} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Halaman baru</button>
+        <button onClick={()=>setTplOpen(true)} className="btn-dark w-full sm:w-auto"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Halaman baru</button>
       </div>
       <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden"><div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
@@ -135,10 +142,10 @@ export default function Documents() {
   // modal template, JANGAN render editor — editor membaca active.title/blocks.
   if (!active) return (
     <div className="mx-auto max-w-6xl px-4 py-6 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-semibold text-ink">Dokumen dan catatan</h1>
-        <div className="flex items-center gap-2">{modeBar}
-        <button onClick={()=>setTplOpen(true)} className="btn-dark"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Dokumen baru</button></div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">{modeBar}
+        <button onClick={()=>setTplOpen(true)} className="btn-dark w-full sm:w-auto"><Plus className="h-3.5 w-3.5" strokeWidth={1.5}/>Dokumen baru</button></div>
       </div>
       {docs.length===0 ? <div className="rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
         <FileText className="h-6 w-6 mx-auto mb-2" strokeWidth={1.5}/>Belum ada dokumen. Buat dari template untuk mulai.</div> :
@@ -158,8 +165,8 @@ export default function Documents() {
       <div className="mx-auto max-w-3xl">
         <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
           <div className="p-5 sm:p-8 lg:p-10">
-            <div className="flex items-center justify-between gap-2 mb-5 text-xs">
-              <div className="flex items-center gap-3"><button onClick={()=>{setActiveId(''); setSp({})}} className="text-[13px] font-medium text-inksoft hover:text-ink">← Semua dokumen</button>{modeBar}</div>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex min-w-0 flex-wrap items-center gap-3"><button onClick={()=>{setActiveId(''); setSp({})}} className="text-[13px] font-medium text-inksoft hover:text-ink">← Semua dokumen</button>{modeBar}</div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs text-dim flex items-center gap-1"><Check className="h-3 w-3 text-green-700" strokeWidth={2}/> Tersimpan</span>
                 <button onClick={delDoc} className="text-dim hover:text-lapangan"><Trash2 className="h-3.5 w-3.5" strokeWidth={1.5}/></button>
@@ -222,20 +229,20 @@ export default function Documents() {
 
             <div className="mt-6 rounded-lg border border-line bg-canvas p-3 text-xs space-y-3">
               <p className="flex items-center gap-1.5 font-semibold text-ink"><Link2 className="h-3.5 w-3.5" strokeWidth={1.5}/>Tautan halaman</p>
-              <p className="text-inksoft">Tulis <span className="font-mono">[[Judul Halaman]]</span> di blok mana pun untuk menaut ke halaman lain. Halaman yang belum ada dibuat saat tautannya diketuk.</p>
+              <p className="leading-relaxed text-inksoft">Untuk menaut ke halaman lain, tulis judulnya di antara dua kurung siku di blok mana pun. Nanti tautannya tampil rapi seperti ini:<ContohTautan/>{'. Kalau'} halamannya belum ada, halaman itu dibuat saat tautannya diketuk.</p>
               <div>
                 <p className="mb-1.5 font-medium text-dim">Menaut ke</p>
                 {outgoingLinks(active).length===0 ? <p className="text-dim">Belum ada tautan keluar.</p> :
                 <div className="flex flex-wrap gap-1.5">{outgoingLinks(active).map(l=>{
                   const ada = docs.some(d=>d.title.trim().toLowerCase()===l.title.trim().toLowerCase())
                   return <button key={l.title} onClick={()=>openLink(l.title)} title={ada?'Buka halaman':'Buat halaman ini'}
-                    className={'rounded-md border px-2.5 py-1 font-medium transition-colors duration-200 '+(ada?'border-line bg-surface text-ink hover:border-dim/60':'border-dashed border-line bg-transparent text-inksoft hover:text-ink')}>{l.alias}{ada?'':' +'}</button>})}</div>}
+                    className={'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium transition-colors duration-200 '+(ada?'border-line bg-surface text-ink hover:border-dim/60':'border-dashed border-line bg-transparent text-inksoft hover:text-ink')}><Link2 className="h-3 w-3" strokeWidth={1.5}/>{l.alias}{ada?'':' +'}</button>})}</div>}
               </div>
               <div>
                 <p className="mb-1.5 font-medium text-dim">Disebut di halaman lain</p>
                 {backlinks(docs,active).length===0 ? <p className="text-dim">Belum disebut di halaman mana pun.</p> :
                 <div className="flex flex-wrap gap-1.5">{backlinks(docs,active).map(d=>(
-                  <button key={d.id} onClick={()=>setActiveId(d.id)} className="rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-ink hover:border-dim/60 transition-colors duration-200">{d.title}</button>))}</div>}
+                  <button key={d.id} onClick={()=>setActiveId(d.id)} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 font-medium text-ink hover:border-dim/60 transition-colors duration-200"><Link2 className="h-3 w-3" strokeWidth={1.5}/>{d.title}</button>))}</div>}
               </div>
             </div>
 
@@ -286,8 +293,10 @@ function TemplateModal({onClose, onPick}) {
 
 function GraphView({docs, onOpen, onOpenId}) {
   const { nodes, edges } = buildGraph(docs)
-  if (!nodes.length) return <div className="rounded-xl border border-dashed border-line p-10 text-center text-xs text-dim">
-    Belum ada halaman. Buat halaman lalu tulis [[Judul Halaman]] di isinya untuk menghubungkan.</div>
+  if (!nodes.length) return <div className="flex min-h-44 w-full flex-col items-center justify-center rounded-xl border border-dashed border-line px-6 py-10 text-center">
+    <Network className="mb-3 h-6 w-6 text-dim" strokeWidth={1.5}/>
+    <p className="mx-auto max-w-md text-balance text-xs leading-relaxed text-dim">Belum ada halaman. Buat halaman dulu, lalu tautkan ke halaman lain dari isinya. Tautannya tampil rapi seperti ini:<ContohTautan/>{', dan'} hubungannya muncul di graf ini.</p>
+  </div>
   const W = 720, H = 440, cx = W/2, cy = H/2
   const R = Math.min(cx, cy) - 70
   const pos = new Map(nodes.map((n,i)=>{

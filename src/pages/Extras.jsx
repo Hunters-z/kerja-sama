@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { loadDB, saveDB, currentUser, logAct } from '@/lib/db.js'
 import { fmtTimestamp, isoLocalDate } from '@/lib/format.js'
 import { showToast } from '@/lib/toast.js'
-import { CalendarClock, ChevronLeft, ChevronRight, Copy, Plus, Trash2, StickyNote, History } from 'lucide-react'
+import { CalendarClock, Copy, Plus, Trash2, StickyNote, History } from 'lucide-react'
 
 export default function Extras() {
   const [db, setDb] = useState(loadDB())
@@ -29,8 +29,8 @@ export default function Extras() {
     const map = {}
     const add = (date, ev) => { if (!date) return; const k=String(date).slice(0,10); (map[k] ||= []).push(ev) }
     for (const t of tasks) add(t.deadline, {
-      kind:'tugas', title:t.title, route:'/tugas',
-      sub:`PIC ${db.users.find(u=>u.id===t.assignee)?.name||'—'} · ${statusLabel[t.status]||t.status}`,
+      kind:'tugas', title:t.title, route:'/tugas?open='+t.id,
+      sub:`${t.remindTime ? 'Pengingat '+t.remindTime.replace(':','.')+' · ' : ''}PIC ${db.users.find(u=>u.id===t.assignee)?.name||'—'} · ${statusLabel[t.status]||t.status}`,
       urgent: t.status!=='Done' && String(t.deadline).slice(0,10) <= today,
       done: t.status==='Done',
     })
@@ -54,8 +54,6 @@ export default function Extras() {
   const goToday = () => { const d=new Date(); setCursor({y:d.getFullYear(), m:d.getMonth()}); setSelected(today) }
   const dotClass = ev => ev.done ? 'bg-dim/50' : ev.urgent ? 'bg-lapangan' : ev.kind==='proyek' ? 'border border-gold bg-transparent' : ev.kind==='voting' ? 'bg-green' : 'bg-ink'
   const kindLabel = { tugas:'Tugas', proyek:'Proyek', voting:'Voting' }
-  const monthCount = cells.filter(c=>c.inMonth).reduce((n,c)=>n+(events[c.iso]?.length||0),0)
-  const selectedDate = new Date(selected+'T00:00:00')
   const selectedEvents = events[selected] || []
   const selectedLabel = new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(selected+'T00:00:00'))
   const fmt = iso => new Intl.DateTimeFormat('id-ID',{weekday:'short',day:'numeric',month:'short'}).format(new Date(String(iso).slice(0,10)+'T00:00:00'))
@@ -90,98 +88,69 @@ export default function Extras() {
       </div>
 
       {tab==='calendar' && <div className="space-y-4">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
-          <div className="rounded-xl border border-line bg-surface p-4 sm:p-5 shadow-hairline">
-            <div className="flex items-end justify-between gap-2 mb-4">
-              <div>
-                <h2 className="text-2xl font-semibold leading-none tracking-tight text-ink">{BULAN_PANJANG[cursor.m]} <span className="font-mono text-lg font-medium text-dim">{cursor.y}</span></h2>
-                <p className="mt-1.5 text-xs text-inksoft">{monthCount ? `${monthCount} tenggat dan pengingat bulan ini` : 'Tidak ada tenggat bulan ini'}</p>
-              </div>
-              <div className="flex items-center gap-1">
-                <button onClick={goToday} className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle transition-colors duration-200">Hari ini</button>
-                <button onClick={()=>moveMonth(-1)} aria-label="Bulan sebelumnya" className="rounded-lg border border-line p-1.5 text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200"><ChevronLeft className="h-4 w-4" strokeWidth={1.5}/></button>
-                <button onClick={()=>moveMonth(1)} aria-label="Bulan berikutnya" className="rounded-lg border border-line p-1.5 text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200"><ChevronRight className="h-4 w-4" strokeWidth={1.5}/></button>
-              </div>
+        <div className="rounded-xl border border-line bg-surface shadow-hairline overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink"><CalendarClock className="h-4 w-4 text-inksoft" strokeWidth={1.5}/>{BULAN_PANJANG[cursor.m]} {cursor.y}</h2>
+            <div className="flex items-center gap-1.5">
+              <button onClick={()=>moveMonth(-1)} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">← Bulan lalu</button>
+              <button onClick={goToday} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">Hari ini</button>
+              <button onClick={()=>moveMonth(1)} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-inksoft hover:text-ink hover:bg-subtle transition-colors duration-200">Bulan depan →</button>
             </div>
-            <div key={`${cursor.y}-${cursor.m}`} className="animate-enter">
-            <div className="grid grid-cols-7 gap-1 text-center">
-              {['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map((d,i)=>(
-                <div key={d} className={'py-1 text-xs font-semibold '+(i>=5?'text-lapangan':'text-dim')}>{d}</div>
+          </div>
+          <div key={`${cursor.y}-${cursor.m}`} className="animate-enter">
+            <div className="grid grid-cols-7 border-t border-line">
+              {['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>(
+                <div key={d} className="border-b border-line py-2 text-center text-xs font-medium text-dim">{d}</div>
               ))}
-              {cells.map(cell => {
-                const evs = events[cell.iso] || []
-                const isToday = cell.iso === today
-                const isSelected = cell.iso === selected
-                const isWeekend = cell.date.getDay()===0 || cell.date.getDay()===6
+              {cells.map((cell,i)=>{
+                const evs=events[cell.iso]||[]; const isToday=cell.iso===today; const isSelected=cell.iso===selected
                 return (
-                  <button key={cell.iso} onClick={()=>setSelected(cell.iso)}
-                    aria-label={`${cell.date.getDate()} ${BULAN_PANJANG[cell.date.getMonth()]}${evs.length?`, ${evs.length} isi`:''}`}
-                    className={'relative flex min-h-14 sm:min-h-16 flex-col items-center justify-start gap-1.5 rounded-xl border px-0.5 py-2 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-px '
-                      + (isSelected ? 'border-ink bg-subtle shadow-hairline ' : 'border-transparent hover:border-line hover:bg-subtle ')
-                      + (isWeekend && !isSelected ? 'bg-subtle/50 ' : '')
-                      + (cell.inMonth ? '' : 'opacity-35')}>
-                    <span className={'grid h-7 w-7 place-items-center rounded-full font-mono text-[13px] '
-                      + (isToday ? 'bg-lapangan font-semibold text-white ring-4 ring-lapangan-soft' : isWeekend ? 'font-medium text-lapangan' : 'text-ink')}>{cell.date.getDate()}</span>
-                    {evs.length>0 && <span className="flex items-center gap-1">
-                      {evs.slice(0,3).map((ev,i)=><span key={i} className={'h-2 w-2 rounded-full '+dotClass(ev)}/>)}
-                      {evs.length>3 && <span className="font-mono text-[10px] font-semibold leading-none text-inksoft">+{evs.length-3}</span>}
-                    </span>}
-                    {evs.length>1 && <span className="absolute right-1 top-1 font-mono text-[10px] leading-none text-dim">{evs.length}</span>}
+                  <button key={cell.iso} onClick={()=>setSelected(cell.iso)} aria-label={`${cell.date.getDate()} ${BULAN_PANJANG[cell.date.getMonth()]}${evs.length?`, ${evs.length} isi`:''}`}
+                    className={'min-h-20 sm:min-h-28 border-line p-1.5 sm:p-2 text-left align-top transition-colors duration-200 hover:bg-subtle '+(i%7!==6?'border-r ':'')+(i<35?'border-b ':'')+(isSelected?'bg-subtle ':'bg-surface ')+(cell.inMonth?'':'opacity-35')}>
+                    <span className={'block font-mono text-xs '+(isToday?'font-semibold text-lapangan':'text-inksoft')}>{cell.date.getDate()}{isToday && <span className="hidden sm:inline"> · hari ini</span>}</span>
+                    <span className="mt-1 hidden sm:block space-y-1">
+                      {evs.slice(0,3).map((ev,j)=><span key={j} className="flex items-center gap-1 truncate rounded bg-subtle px-1.5 py-0.5 text-[11px] text-ink"><span className={'h-1.5 w-1.5 shrink-0 rounded-full '+dotClass(ev)}/><span className="truncate">{ev.title}</span></span>)}
+                      {evs.length>3 && <span className="block text-[11px] text-dim">+{evs.length-3} lagi</span>}
+                    </span>
+                    {evs.length>0 && <span className="mt-1.5 flex sm:hidden items-center gap-1">{evs.slice(0,3).map((ev,j)=><span key={j} className={'h-1.5 w-1.5 rounded-full '+dotClass(ev)}/>)}</span>}
                   </button>
                 )
               })}
             </div>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line pt-3 text-xs text-inksoft">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-lapangan"/>Tenggat hari ini / lewat</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-ink"/>Tenggat tugas</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full border border-gold"/>Tenggat proyek</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-green"/>Tenggat voting</span>
-              <span className="flex items-center gap-1.5"><span className="font-mono text-[10px] text-dim">2</span>Jumlah isi hari itu</span>
-            </div>
           </div>
+        </div>
 
-          <div className="rounded-xl border border-line bg-surface p-4 sm:p-5 shadow-hairline">
-            <div className="flex items-center gap-3 border-b border-line pb-3">
-              <span className={'grid h-12 w-12 shrink-0 place-items-center rounded-xl font-mono text-xl font-semibold '+(selected===today?'bg-lapangan text-white':'bg-subtle text-ink')}>{selectedDate.getDate()}</span>
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-ink">{selectedLabel}</h3>
-                <p className="text-xs text-dim mt-0.5">{selected===today?'Hari ini · ':''}{selectedEvents.length ? `${selectedEvents.length} isi pada tanggal ini` : 'Tidak ada tenggat atau pengingat.'}</p>
-              </div>
-            </div>
-            <ul className="mt-2 space-y-1">
-              {selectedEvents.map((ev,i)=>(
-                <li key={i}>
-                  <button onClick={()=>navigate(ev.route)} className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-subtle transition-colors duration-200">
-                    <span className={'mt-1.5 h-2 w-2 shrink-0 rounded-full '+dotClass(ev)}/>
-                    <span className="min-w-0 flex-1">
-                      <span className={'block text-[13px] font-medium '+(ev.done?'text-dim line-through':'text-ink')}>{ev.title}</span>
-                      <span className="block text-xs text-inksoft">{ev.sub}</span>
-                    </span>
-                    <span className="cap shrink-0 border-line text-inksoft">{kindLabel[ev.kind]}</span>
-                  </button>
-                </li>
-              ))}
-              {selectedEvents.length===0 && <li className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-dim">Tanggal ini kosong. Tenggat dan pengingat akan bertanda di kalender.</li>}
-            </ul>
-          </div>
+        <div className="rounded-xl border border-line bg-surface p-4 sm:p-5 shadow-hairline">
+          <h3 className="text-sm font-semibold text-ink">{selectedLabel}{selected===today?' · hari ini':''}</h3>
+          <p className="text-xs text-dim mt-0.5">{selectedEvents.length ? `${selectedEvents.length} isi pada tanggal ini` : 'Tidak ada tenggat atau pengingat.'}</p>
+          <ul className="mt-2 space-y-1">
+            {selectedEvents.map((ev,i)=>(
+              <li key={i}><button onClick={()=>navigate(ev.route)} className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-subtle transition-colors duration-200">
+                <span className={'mt-1.5 h-2 w-2 shrink-0 rounded-full '+dotClass(ev)}/>
+                <span className="min-w-0 flex-1"><span className={'block text-[13px] font-medium '+(ev.done?'text-dim line-through':'text-ink')}>{ev.title}</span><span className="block text-xs text-inksoft">{ev.sub}</span></span>
+                <span className="cap shrink-0 border-line text-inksoft">{kindLabel[ev.kind]}</span>
+              </button></li>
+            ))}
+          </ul>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {roadmap.map(slot=>(
           <div key={slot.period} className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
-            <div className="flex items-center justify-between border-b border-line pb-2 mb-3">
-              <span className="text-[13px] font-semibold text-ink">{slot.period}</span>
-              <span className="font-mono text-xs text-dim">{slot.entries.length}</span>
-            </div>
+            <div className="flex items-center justify-between border-b border-line pb-2 mb-3"><span className="text-[13px] font-semibold text-ink">{slot.period}</span><span className="font-mono text-xs text-dim">{slot.entries.length}</span></div>
             <ul className="space-y-2 text-xs text-inksoft">
-              {slot.entries.map((e,i)=><li key={i} className="flex items-start gap-2">
-                <CalendarClock className="h-3.5 w-3.5 text-dim mt-0.5 shrink-0" strokeWidth={1.5}/><span>{e}</span></li>)}
+              {slot.entries.map((e,i)=><li key={i} className="flex items-start gap-2"><CalendarClock className="h-3.5 w-3.5 text-dim mt-0.5 shrink-0" strokeWidth={1.5}/><span>{e}</span></li>)}
               {slot.entries.length===0 && <li className="text-dim">Tidak ada tenggat.</li>}
             </ul>
           </div>
         ))}
         </div>
+
+        {tasks.filter(t=>!t.deadline && t.status!=='Done').length>0 && <div className="rounded-xl border border-line bg-surface p-4 shadow-hairline">
+          <p className="mb-2 text-[13px] font-semibold text-ink">Tugas tanpa tenggat ({tasks.filter(t=>!t.deadline && t.status!=='Done').length})</p>
+          <div className="flex flex-wrap gap-1.5">{tasks.filter(t=>!t.deadline && t.status!=='Done').map(t=>(
+            <button key={t.id} onClick={()=>navigate('/tugas?open='+t.id)} className="rounded-full border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-inksoft hover:text-ink transition-colors duration-200">{t.title}</button>))}</div>
+        </div>}
       </div>}
 
       {tab==='snippets' && <div className="space-y-3">
